@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ta">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ungal Kural</title>
+  <meta name="description" content="File and follow civic complaints by voice, in Tamil, Tanglish and English.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="brand-ta" lang="ta">உங்கள் குரல்</span>
+      <span class="brand-en" lang="en">Ungal Kural</span>
+    </div>
+    <div class="top-actions">
+      <span id="mode-badge" class="badge" lang="en">…</span>
+      <label class="lang" lang="en">
+        <span class="visually-hidden">Language</span>
+        <select id="lang-select">
+          <option value="ta-IN">தமிழ் / Tanglish</option>
+          <option value="en-IN">English</option>
+        </select>
+      </label>
+    </div>
+  </header>
+
+  <main class="layout">
+    <div id="banner" class="banner" role="status" hidden></div>
+
+    <section class="voice" aria-label="Voice">
+      <button id="mic-btn" class="mic" type="button" aria-label="Tap to speak">
+        <svg viewBox="0 0 24 24" width="44" height="44" aria-hidden="true">
+          <path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z"/>
+        </svg>
+      </button>
+      <p id="voice-status" class="voice-status">
+        <span lang="ta">தொட்டுப் பேசுங்கள்</span>
+        <span class="caption" lang="en">Tap to speak</span>
+      </p>
+      <p id="interim" class="interim" aria-live="polite"></p>
+      <button id="sample-btn" type="button" class="btn ghost sample-btn"><span lang="ta">மாதிரி புகார்</span> <span class="caption" lang="en">Try a sample complaint</span></button>
+      <form id="phone-form" class="phone-form" hidden>
+        <label for="phone-input"><span lang="ta">எண்ணை டைப் செய்யுங்கள்</span> <span class="caption" lang="en">Or type the number</span></label>
+        <div class="phone-row">
+          <input id="phone-input" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="14" placeholder="98765 43210">
+          <button type="submit">OK</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="chips" aria-label="Details heard so far">
+      <div class="chip" data-field="category"><span class="chip-label" lang="en">Problem</span><span class="chip-value">—</span></div>
+      <div class="chip" data-field="ward"><span class="chip-label" lang="en">Area</span><span class="chip-value">—</span></div>
+      <div class="chip" data-field="landmark"><span class="chip-label" lang="en">Landmark</span><span class="chip-value">—</span></div>
+      <div class="chip" data-field="duration"><span class="chip-label" lang="en">Since</span><span class="chip-value">—</span></div>
+      <div class="chip" data-field="phone"><span class="chip-label" lang="en">Phone</span><span class="chip-value">—</span></div>
+      <div class="chip chip-urgent" data-field="urgency" hidden><span class="chip-label" lang="en">Urgent</span><span class="chip-value">அவசரம்</span></div>
+    </section>
+
+    <section id="ticket-card" class="ticket" aria-live="polite" hidden>
+      <p class="ticket-label"><span id="ticket-label-ta" lang="ta">உங்கள் டிக்கெட்</span> <span id="ticket-label-en" class="caption" lang="en">Your ticket</span></p>
+      <p id="ticket-id" class="ticket-id"></p>
+      <dl id="ticket-details" class="details"></dl>
+    </section>
+
+    <section id="summary-card" class="summary" hidden>
+      <h2 class="summary-title"><span lang="ta">சுருக்கம்</span> <span class="caption" lang="en">Summary</span></h2>
+      <dl id="summary-details" class="details"></dl>
+      <div id="confirm-actions" class="confirm-actions" hidden>
+        <button type="button" id="yes-btn" class="yes"><span lang="ta">ஆமா, பதிவு செய்</span> <span class="caption" lang="en">Yes, file it</span></button>
+        <button type="button" id="no-btn" class="no"><span lang="ta">இல்லை, மாற்று</span> <span class="caption" lang="en">No, change</span></button>
+      </div>
+    </section>
+
+    <section class="log-wrap" aria-label="Conversation">
+      <ol id="log" class="log"></ol>
+    </section>
+
+    <div class="footer-actions">
+      <button id="restart-btn" type="button" class="link-btn" lang="en">Start over</button>
+      <a class="link-btn" href="/dashboard.html" lang="en">Officials' dashboard</a>
+    </div>
+  </main>
+
+  <script src="citizen.js"></script>
+</body>
+</html>

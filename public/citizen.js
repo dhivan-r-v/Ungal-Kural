@@ -1,0 +1,795 @@
+'use strict';
+// Ungal Kural — citizen voice screen.
+// Half-duplex: the app never listens while it is speaking. Conversation state lives in sessionStorage.
+
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const SESSION_KEY = 'uk_session';
+  const PHONE_KEY = 'uk_phone';
+  const LANG_KEY = 'uk_lang';
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const HAS_TTS = 'speechSynthesis' in window;
+
+  // ------------------------------------------------------------ spoken prompts (Tamil script + English caption)
+  const P = {
+    greet: { ta: 'வணக்கம், நான் உங்கள் குரல். உங்கள் பிரச்சனையை உங்கள் மொழியில் சொல்லுங்கள்.', en: "Hello, I'm Ungal Kural. Tell me your problem in your own language." },
+    ask_category: { ta: 'என்ன பிரச்சனை? தண்ணீர், கரண்ட், சாக்கடை, குப்பை, ரோடு, பென்ஷன், அல்லது வேறு ஏதாவது?', en: "What's the problem? Water, electricity, drainage, garbage, road, pension, or something else?" },
+    ask_ward: { ta: 'இது எந்த வார்டு அல்லது பஞ்சாயத்து?', en: 'Which ward or panchayat is this in?' },
+    ask_landmark: { ta: 'பக்கத்தில் ஏதாவது அடையாளம் சொல்லுங்கள். கோவில், பள்ளி, கடை மாதிரி.', en: 'Tell me a landmark nearby, like a temple, school or shop.' },
+    ask_phone: { ta: 'உங்கள் பத்து இலக்க மொபைல் எண்ணைச் சொல்லுங்கள். முடிந்ததும் சற்று நிறுத்துங்கள்.', en: 'Tell me your 10-digit mobile number. Pause when you have finished.' },
+    phone_keypad: { ta: 'எண் சரியாகக் கேட்கவில்லை. மீண்டும் சொல்லுங்கள், அல்லது கீழே டைப் செய்யுங்கள்.', en: "I didn't catch the number. Say it again, or type it in the box below." },
+    confirm_unclear: { ta: 'பதிவு செய்ய "ஆமா" அல்லது "சரி" சொல்லுங்கள். மாற்ற "இல்லை" சொல்லுங்கள். அல்லது கீழே உள்ள பட்டனைத் தொடுங்கள்.', en: 'Say "yes" or "okay" to file it, or "no" to change it. You can also tap a button below.' },
+    what_change: { ta: 'சரி. எதை மாற்ற வேண்டும்? பிரச்சனை, இடம், அடையாளம், அல்லது மொபைல் எண்?', en: 'Okay. What should I change? The problem, the area, the landmark, or the mobile number?' },
+    cancelled: { ta: 'சரி, இந்தப் புகாரை ரத்து செய்துவிட்டேன். மீண்டும் சொல்ல மைக்கைத் தொடுங்கள்.', en: "Okay, I've cancelled this complaint. Tap the mic to start again." },
+    not_heard: { ta: 'மன்னிக்கவும், சரியாகக் கேட்கவில்லை. மீண்டும் சொல்லுங்கள்.', en: "Sorry, I couldn't hear clearly. Please say it again." },
+    give_up: { ta: 'இன்னும் சரியாகக் கேட்கவில்லை. தயாரானதும் மைக்கைத் தொடுங்கள்.', en: "I still couldn't hear you. Tap the mic when you're ready." },
+    no_network: { ta: 'பேச்சை அறிய இணைய இணைப்பு தேவை. இணையத்தைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.', en: 'Speech recognition needs an internet connection. Please check it and try again.' },
+    saved: { ta: 'நான் இதைச் சேமித்துவிட்டேன். நீங்கள் எழுதி வைக்க வேண்டாம்.', en: "I've saved it. You don't need to write it down." },
+    ask_status_phone: { ta: 'உங்கள் புகாரைக் கண்டுபிடிக்க, உங்கள் மொபைல் எண்ணைச் சொல்லுங்கள்.', en: 'To find your complaint, tell me your mobile number.' },
+    status_none: { ta: 'இந்த எண்ணில் எந்தப் புகாரும் கிடைக்கவில்லை.', en: "I couldn't find any complaint for this number." },
+    server_error: { ta: 'மன்னிக்கவும், ஏதோ தவறு நடந்தது. மீண்டும் முயற்சிக்கவும்.', en: 'Sorry, something went wrong. Please try again.' },
+    yes_or_no: { ta: 'ஆமா அல்லது இல்லை சொல்லுங்கள்.', en: 'Please say yes or no.' },
+    tell_problem: { ta: 'உங்கள் பிரச்சனையைச் சொல்லுங்கள்.', en: 'Tell me your problem.' },
+    category_quiz_start: { ta: 'சரி, ஒவ்வொன்றாகக் கேட்கிறேன். ஆமா அல்லது இல்லை சொல்லுங்கள்.', en: "Okay, I'll ask one by one. Just say yes or no." },
+    update_intro: { ta: 'உங்கள் புகாரில் புதிய தகவல் உள்ளது.', en: 'There is an update on your complaint.' },
+    filed: { ta: 'உங்கள் புகார் பதிவு செய்யப்பட்டது. டிக்கெட் எண்:', en: 'Your complaint is filed. Ticket number:' },
+    again: { ta: 'மீண்டும்:', en: 'Again:' },
+    your_complaint: { ta: 'உங்கள் புகார்', en: 'Your complaint' },
+    confirm_ask: { ta: 'புகாரைப் பதிவு செய்யட்டுமா? ஆமா அல்லது இல்லை சொல்லுங்கள்.', en: 'Shall I file it? Say yes or no.' },
+  };
+  // Each fixed prompt can be replaced by a recording named after its key: public/audio/greet.mp3, …
+  for (const [name, prompt] of Object.entries(P)) prompt.clip = name;
+
+  // Yes/no questions for the problem type, used after two answers that could not be understood.
+  const CATEGORY_QUIZ = [
+    ['water', 'தண்ணீர் பிரச்சனையா?', 'Is it a water problem?'],
+    ['streetlight', 'தெரு விளக்கு அல்லது கரண்ட் பிரச்சனையா?', 'Is it a streetlight or electricity problem?'],
+    ['drainage', 'சாக்கடை பிரச்சனையா?', 'Is it a drainage problem?'],
+    ['garbage', 'குப்பை பிரச்சனையா?', 'Is it a garbage problem?'],
+    ['roads', 'ரோடு பிரச்சனையா?', 'Is it a road problem?'],
+    ['pension', 'பென்ஷன் பிரச்சனையா?', 'Is it a pension problem?'],
+  ].map(([category, ta, en]) => ({ category, ta: `${ta} ஆமா அல்லது இல்லை?`, en: `${en} Yes or no?`, clip: `quiz_${category}` }));
+
+  // Spoken status: a fixed part (recordable clip) and, where needed, a dynamic part.
+  const STATUS_LINE = {
+    filed: (t) => [
+      { ta: 'உரிய துறைக்கு அனுப்பப்பட்டுள்ளது:', en: 'It has reached the department:', clip: 'status_filed' },
+      { ta: `${t.department.ta}.`, en: `${t.department.en}.` },
+    ],
+    in_progress: () => [{ ta: 'ஒரு அதிகாரி இதில் வேலை செய்துகொண்டிருக்கிறார்.', en: 'An officer is working on it.', clip: 'status_in_progress' }],
+    resolved: () => [{ ta: 'சரி செய்யப்பட்டதாக அதிகாரி சொல்கிறார். இன்னும் சரியாகவில்லை என்றால், மீண்டும் புகார் சொல்லுங்கள்.', en: 'The officer has marked it fixed. If it is not really fixed, tell me again.', clip: 'status_resolved' }],
+    escalated: (t) => [
+      { ta: 'காலக்கெடுவுக்குள் சரி செய்யப்படாததால், மேல் அதிகாரிக்கு அனுப்பப்பட்டுள்ளது.', en: 'It missed its deadline, so it has been sent to a senior officer.', clip: 'status_escalated' },
+      { ta: `நிலை ${t.escalationLevel}. புதிய காலக்கெடு: ${daysLeft(t)} நாட்கள்.`, en: `Level ${t.escalationLevel}. New deadline: ${daysLeft(t)} days.` },
+    ],
+  };
+  const daysLeft = (t) => Math.max(1, Math.round((t.deadline - (t.lastUpdateAt || t.createdAt)) / 86400000));
+
+  const BANNERS = {
+    unsupported: 'Voice needs Chrome or Edge with a microphone. · குரல் வசதிக்கு Chrome அல்லது Edge உலாவியும் மைக்கும் தேவை.',
+    mic_blocked: 'Microphone access is blocked. Allow the microphone for this site (lock icon in the address bar), then tap the mic again.',
+    no_mic: 'No microphone was found. Connect one and tap the mic again.',
+    no_tamil_voice: 'This browser has no Tamil voice, so prompts are spoken in English. Tamil text is shown on screen. (Edge usually has a Tamil voice.)',
+    insecure: 'The microphone only works on localhost or HTTPS. Open http://localhost:3000.',
+  };
+
+  // ------------------------------------------------------------ session state
+  const fresh = (greeted = false) => ({ phase: 'idle', field: null, draft: {}, fails: 0, greeted });
+  let S = load();
+  let catalog = { categories: {}, statuses: {} };
+  let busy = false;
+  let rec = null;
+  let stopLoop = false; // set when typed input takes over from the voice loop
+  let pendingUpdate = null; // ticket that changed since the citizen last heard about it (step 13)
+  let serverMode = 'rules';
+
+  function load() {
+    try { return { ...fresh(), ...JSON.parse(sessionStorage.getItem(SESSION_KEY) || '{}') }; } catch { return fresh(); }
+  }
+  function save() {
+    try { sessionStorage.setItem(SESSION_KEY, JSON.stringify(S)); } catch { /* private mode: keep in memory */ }
+  }
+  const storeGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+  const storeSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } };
+
+  const lang = () => $('lang-select').value;
+
+  // ------------------------------------------------------------ text-to-speech (Appendix B)
+  let voices = [];
+  const voicesReady = new Promise((resolve) => {
+    if (!HAS_TTS) return resolve();
+    const loadVoices = () => { voices = speechSynthesis.getVoices(); if (voices.length) resolve(); };
+    loadVoices();
+    speechSynthesis.addEventListener('voiceschanged', loadVoices);
+    setTimeout(resolve, 1500);
+  });
+
+  function pickVoice(code) {
+    const prefix = code.slice(0, 2).toLowerCase();
+    return voices.find((v) => v.lang === code)
+      || voices.find((v) => v.lang.toLowerCase().replace('_', '-').startsWith(prefix)) || null;
+  }
+
+  const live = new Set(); // keep references, or Chrome can drop onend
+  function speak(text, code, voice) {
+    return new Promise((resolve) => {
+      if (!HAS_TTS) { setTimeout(resolve, 400); return; }
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      if (voice) u.voice = voice;
+      u.lang = voice ? voice.lang : code;
+      u.rate = 0.9;
+      live.add(u);
+      const done = () => { clearTimeout(timer); live.delete(u); setTimeout(resolve, 300); }; // tail so the echo dies down
+      const timer = setTimeout(done, 2000 + text.length * 90); // safety net if onend never fires
+      u.onend = done;
+      u.onerror = done;
+      speechSynthesis.speak(u);
+    });
+  }
+
+  // ------------------------------------------------------------ recorded Tamil clips (public/audio, Appendix C)
+  // Clip name → file, filled from /api/audio. Any extension works: greet.mp3, digit_4.m4a, …
+  const clips = new Map();
+  async function loadClips() {
+    try {
+      const { files } = await fetch('/api/audio').then((r) => r.json());
+      for (const f of files) clips.set(f.replace(/\.[^.]+$/, '').toLowerCase().replace(/[\s-]+/g, '_'), f);
+    } catch { /* no clips: browser voices only */ }
+  }
+  const hasClip = (name) => Boolean(name && clips.has(name));
+
+  let audioEl = null;
+  function playClip(name) {
+    return new Promise((resolve) => {
+      const a = new Audio(`/audio/${encodeURIComponent(clips.get(name))}`);
+      audioEl = a;
+      let timer = null;
+      const done = () => { clearTimeout(timer); if (audioEl === a) audioEl = null; setTimeout(resolve, 150); };
+      a.onended = done;
+      a.onerror = done;
+      a.onloadedmetadata = () => { clearTimeout(timer); timer = setTimeout(done, (a.duration || 8) * 1000 + 1500); };
+      timer = setTimeout(done, 15000); // safety net if metadata never loads
+      a.play().catch(done);
+    });
+  }
+  function stopAudio() {
+    if (audioEl) { audioEl.pause(); audioEl.onended?.(); }
+    if (HAS_TTS) speechSynthesis.cancel();
+  }
+
+  /**
+   * Speak a prompt. A prompt is { ta, en } or { ta, en, clip } or { ta, en, parts: [{ ta, en, clip? }…] }.
+   * Tamil mode, per part: (1) recorded clip → (2) browser Tamil voice → otherwise (3) the whole line
+   * in English, with the Tamil text and English caption always shown on screen.
+   */
+  let warnedNoTamil = false;
+  async function say(prompt) {
+    addLog('agent', prompt);
+    setMic('speaking');
+    await voicesReady;
+    const parts = prompt.parts || [prompt];
+    if (lang() !== 'ta-IN') { await speak(prompt.en, 'en-IN', pickVoice('en-IN')); return; }
+    const taVoice = pickVoice('ta-IN');
+    if (!taVoice && parts.some((p) => !hasClip(p.clip))) {
+      if (HAS_TTS && !warnedNoTamil) { warnedNoTamil = true; showBanner(BANNERS.no_tamil_voice); }
+      await speak(prompt.en, 'en-IN', pickVoice('en-IN'));
+      return;
+    }
+    // Play clips; join neighbouring parts without a clip into one Tamil utterance.
+    let pending = [];
+    const flush = async () => { if (pending.length) { await speak(pending.join(' '), 'ta-IN', taVoice); pending = []; } };
+    for (const p of parts) {
+      if (hasClip(p.clip)) { await flush(); await playClip(p.clip); } else pending.push(p.ta);
+    }
+    await flush();
+  }
+
+  /** Several prompts as one spoken line (log shows the joined text). */
+  const joinParts = (...ps) => ({
+    ta: ps.map((p) => p.ta).join(' '),
+    en: ps.map((p) => p.en).join(' '),
+    parts: ps.flatMap((p) => p.parts || [p]),
+  });
+
+  // ------------------------------------------------------------ speech-to-text (Appendix B)
+  /**
+   * One recognition turn. Normal turns end when the browser decides the speaker stopped.
+   * Number turns (`long`) keep listening through pauses between digit groups and end after
+   * 2.5 s of silence, 20 s in total, or a tap on the mic.
+   */
+  function listen(code, long = false) {
+    return new Promise((resolve, reject) => {
+      if (!SR) { reject('unsupported'); return; }
+      const r = new SR();
+      rec = r;
+      r.lang = code;
+      r.interimResults = true;
+      r.maxAlternatives = 3;
+      r.continuous = long;
+      const finals = []; // one entry per final result: its alternatives
+      let quiet = null;
+      const cap = long ? setTimeout(() => r.stop(), 20000) : null;
+      r.onresult = (e) => {
+        let interim = '';
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const res = e.results[i];
+          if (res.isFinal) finals[i] = Array.from(res).map((a) => a.transcript).filter((t) => t.trim());
+          else interim += res[0].transcript;
+        }
+        $('interim').textContent = [...finals.filter(Boolean).map((f) => f[0]), interim].join(' ').trim();
+        if (long) { clearTimeout(quiet); quiet = setTimeout(() => r.stop(), 2500); }
+      };
+      const cleanup = () => { clearTimeout(quiet); clearTimeout(cap); rec = null; };
+      r.onerror = (e) => { cleanup(); if (e.error !== 'no-speech' || !finals.length) reject(e.error); };
+      r.onend = () => {
+        cleanup();
+        const parts = finals.filter((f) => f && f.length);
+        if (!parts.length) { reject('no-speech'); return; }
+        if (parts.length === 1) { resolve(parts[0]); return; }
+        // Several pauses: join the best guesses, then each guess for the last part as a backup.
+        const head = parts.slice(0, -1).map((f) => f[0]).join(' ');
+        resolve(parts[parts.length - 1].map((alt) => `${head} ${alt}`));
+      };
+      setMic('listening');
+      r.start();
+    });
+  }
+
+  const wantsNumber = () => (S.phase === 'fill' && S.field === 'phone') || S.phase === 'status_phone';
+
+  /** Listen once, retrying on silence. Returns alternatives, or null when the turn should stop. */
+  async function listenSafe() {
+    let silences = 0; // kept apart from S.fails, which counts answers that did not parse
+    for (;;) {
+      try {
+        const alts = await listen(lang(), wantsNumber());
+        $('interim').textContent = '';
+        addLog('user', alts[0]);
+        return alts;
+      } catch (err) {
+        $('interim').textContent = '';
+        if (err === 'aborted') return null;
+        if (err === 'not-allowed' || err === 'service-not-allowed') {
+          showBanner(window.isSecureContext ? BANNERS.mic_blocked : BANNERS.insecure); return null;
+        }
+        if (err === 'audio-capture') { showBanner(BANNERS.no_mic); return null; }
+        if (err === 'unsupported') { showBanner(BANNERS.unsupported); return null; }
+        if (err === 'network') { await say(P.no_network); return null; }
+        silences += 1;
+        if (silences >= 2) { await say(P.give_up); return null; }
+        await say(P.not_heard);
+      }
+    }
+  }
+
+  // ------------------------------------------------------------ server calls
+  async function api(path, body) {
+    setMic('thinking');
+    const res = await fetch(path, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    return data;
+  }
+
+  // ------------------------------------------------------------ conversation state machine
+  // idle → capture → fill(field)… → confirm → done   ·   confirm → change → fill   ·   capture → status_phone
+
+  async function handle(alts) {
+    switch (S.phase) {
+      case 'capture':
+      case 'fill': return handleParse(alts);
+      case 'confirm': return handleConfirm(alts);
+      case 'change': return handleChange(alts);
+      case 'status_phone': return handleStatusPhone(alts);
+      case 'quiz': return handleQuiz(alts);
+      default: return false;
+    }
+  }
+
+  async function handleParse(alts) {
+    const data = await api('/api/parse', {
+      alternatives: alts, draft: S.draft, expecting: S.phase === 'fill' ? S.field : null, savedPhone: storeGet(PHONE_KEY) || '',
+    });
+    if (data.intent === 'CHECK_STATUS') {
+      if (data.ticket) { await announceStatus(data.ticket); finish(); return false; }
+      S.phase = 'status_phone'; S.fails = 0; save();
+      await say(P.ask_status_phone);
+      return true;
+    }
+    if (data.engine) markEngine(data.engine);
+    const before = (S.draft && S.draft.phonePartial) || '';
+    S.draft = data.draft;
+    renderDraft();
+    if (data.missing.length) {
+      const next = data.missing[0];
+      // Part of the number arrived: read back what we have and ask for the rest (not a failure).
+      const partial = data.draft.phonePartial || '';
+      if (S.phase === 'fill' && S.field === 'phone' && next === 'phone' && partial && partial !== before) {
+        S.fails = 0; save();
+        const got = spokenPhone(partial);
+        await say({
+          ta: `${got.ta}. ${partial.length} எண்கள் கிடைத்தன. மீதி ${10 - partial.length} எண்களைச் சொல்லுங்கள்.`,
+          en: `${got.en}. I have ${partial.length} digit${partial.length === 1 ? '' : 's'}. Say the remaining ${10 - partial.length}.`,
+        });
+        return true;
+      }
+      // Same field still missing after asking for it: count it, so we don't loop forever.
+      if (S.phase === 'fill' && next === S.field) {
+        S.fails += 1; save();
+        if (next === 'phone' && data.phoneNote && S.fails < 4) {
+          // The digits don't make a mobile number: read back what we heard and start the number over.
+          const heard = spokenPhone(data.phoneNote.heard);
+          const why = data.phoneNote.problem === 'too_long'
+            ? { ta: 'இது பத்து எண்களுக்கு மேல் உள்ளது.', en: "That's more than 10 digits." }
+            : { ta: 'மொபைல் எண் 6, 7, 8 அல்லது 9-ல் தொடங்க வேண்டும்.', en: 'A mobile number starts with 6, 7, 8 or 9.' };
+          if (S.fails >= 2) showPhoneForm();
+          await say({
+            ta: `நான் கேட்டது: ${heard.ta}. ${why.ta} முழு எண்ணையும் மீண்டும் சொல்லுங்கள்${S.fails >= 2 ? ', அல்லது கீழே டைப் செய்யுங்கள்' : ''}.`,
+            en: `I heard: ${heard.en}. ${why.en} Please say the whole number again${S.fails >= 2 ? ', or type it below' : ''}.`,
+          });
+          return true;
+        }
+        if (next === 'phone') {
+          if (S.fails >= 4) { S.fails = 0; save(); await say(P.give_up); return false; }
+          if (S.fails >= 2) {
+            S.draft.phonePartial = ''; save();
+            showPhoneForm();
+            await say(P.phone_keypad);
+            return true;
+          }
+        } else if (next === 'category' && S.fails >= 2) {
+          // Two answers we could not place: switch to simple yes/no questions.
+          S.fails = 0; S.phase = 'quiz'; S.quiz = 0; save();
+          await say(joinParts(P.category_quiz_start, CATEGORY_QUIZ[0]));
+          return true;
+        } else if (S.fails >= 2) { S.fails = 0; save(); await say(P.give_up); return false; }
+        await say(P.not_heard);
+      } else {
+        S.fails = 0;
+      }
+      S.phase = 'fill'; S.field = next; save();
+      await say(P[`ask_${S.field}`]);
+      return true;
+    }
+    hidePhoneForm();
+    S.fails = 0;
+    S.phase = 'confirm'; S.field = null; save();
+    renderDraft();
+    await say(summaryPrompt(S.draft));
+    return true;
+  }
+
+  /** Ask for the next missing detail, or read back the summary when nothing is missing. */
+  async function askNext() {
+    const d = S.draft;
+    const next = !d.category ? 'category' : !(d.ward || d.panchayat) ? 'ward' : !d.landmark ? 'landmark' : !d.phone ? 'phone' : null;
+    if (next) {
+      S.phase = 'fill'; S.field = next; save();
+      await say(P[`ask_${next}`]);
+      return true;
+    }
+    S.phase = 'confirm'; S.field = null; save();
+    renderDraft();
+    await say(summaryPrompt(d));
+    return true;
+  }
+
+  async function handleConfirm(alts) {
+    const data = await api('/api/confirm', { alternatives: alts, draft: S.draft });
+    if (data.confirmed === 'YES') {
+      storeSet(PHONE_KEY, data.ticket.phone);
+      S = fresh(true); S.phase = 'done'; save();
+      renderDraft();
+      renderTicket(data.ticket);
+      const id = spokenId(data.ticket.id);
+      const days = Math.max(1, Math.round((data.ticket.deadline - data.ticket.createdAt) / 86400000));
+      await say(joinParts(P.filed, id, P.again, id, {
+        ta: `அனுப்பப்பட்ட இடம்: ${data.ticket.department.ta}. ${days} நாட்களுக்குள் நடவடிக்கை எடுக்க வேண்டும்.`,
+        en: `It has gone to the ${data.ticket.department.en}, with action due within ${days} days.`,
+      }));
+      await say(P.saved);
+      return false;
+    }
+    if (data.confirmed === 'NO') {
+      S.phase = 'change'; save();
+      await say(P.what_change);
+      return true;
+    }
+    S.fails += 1; save();
+    if (S.fails >= 3) { S.fails = 0; save(); await say(P.give_up); return false; }
+    await say(P.confirm_unclear);
+    return true;
+  }
+
+  async function handleChange(alts) {
+    const data = await api('/api/change', { alternatives: alts });
+    if (data.cancel) {
+      S = fresh(true); save();
+      renderDraft();
+      await say(P.cancelled);
+      return false;
+    }
+    if (data.field) {
+      const clear = { ward: ['ward', 'panchayat'], landmark: ['landmark', 'landmarkEn'], phone: ['phone'], category: ['category'] };
+      for (const f of clear[data.field]) S.draft[f] = null;
+      S.draft.phonePartial = '';
+      S.fails = 0;
+      if (data.field === 'phone') storeSet(PHONE_KEY, '');
+      S.phase = 'fill'; S.field = data.field; save();
+      renderDraft();
+      await say(P[`ask_${data.field}`]);
+      return true;
+    }
+    await say(P.what_change);
+    return true;
+  }
+
+  async function handleStatusPhone(alts) {
+    const data = await api('/api/status-by-voice', { alternatives: alts });
+    if (data.ticket) {
+      storeSet(PHONE_KEY, data.ticket.phone);
+      await announceStatus(data.ticket);
+      finish();
+      return false;
+    }
+    if (data.phone) { await say(P.status_none); finish(); return false; }
+    S.fails += 1; save();
+    showPhoneForm();
+    if (S.fails >= 3) { S.fails = 0; save(); await say(P.give_up); return false; }
+    await say(S.fails >= 2 ? P.phone_keypad : P.ask_status_phone);
+    return true;
+  }
+
+  async function handleQuiz(alts) {
+    const { answer } = await api('/api/yesno', { alternatives: alts });
+    const q = CATEGORY_QUIZ[S.quiz];
+    if (answer === 'UNKNOWN') { await say(joinParts(P.yes_or_no, q)); return true; }
+    if (answer === 'YES' || S.quiz + 1 >= CATEGORY_QUIZ.length) {
+      S.draft.category = answer === 'YES' ? q.category : 'other';
+      S.phase = 'fill'; S.field = null; save();
+      renderDraft();
+      return askNext();
+    }
+    S.quiz += 1; save();
+    await say(CATEGORY_QUIZ[S.quiz]);
+    return true;
+  }
+
+  async function announceStatus(t, intro = null) {
+    renderTicket(t, Boolean(intro));
+    const line = (STATUS_LINE[t.status] || STATUS_LINE.filed)(t);
+    await say(joinParts(...(intro ? [intro] : []), P.your_complaint, spokenId(t.id), ...line));
+    fetch(`/api/tickets/${encodeURIComponent(t.id)}/seen`, { method: 'POST' }).catch(() => {});
+  }
+
+  function finish() { S.phase = 'done'; S.field = null; save(); }
+
+  /** Prompt to repeat when the user taps the mic in the middle of a conversation (e.g. after a reload). */
+  function promptForPhase() {
+    if (S.phase === 'fill') return P[`ask_${S.field}`];
+    if (S.phase === 'confirm') return summaryPrompt(S.draft);
+    if (S.phase === 'change') return P.what_change;
+    if (S.phase === 'status_phone') return P.ask_status_phone;
+    if (S.phase === 'quiz') return CATEGORY_QUIZ[S.quiz || 0];
+    return P.greet;
+  }
+
+  async function onMic() {
+    if (rec) { rec.stop(); return; } // tap again while listening = done speaking
+    if (busy) return;
+    if (!SR) { showBanner(BANNERS.unsupported); return; }
+    busy = true;
+    stopLoop = false;
+    hideBanner();
+    try {
+      if (pendingUpdate) {
+        // Step 13: the citizen's ticket changed since they last heard about it; say that first.
+        const t = pendingUpdate;
+        pendingUpdate = null;
+        await announceStatus(t, P.update_intro);
+        return; // tap again to file or ask something else
+      }
+      if (S.phase === 'idle' || S.phase === 'done') {
+        const greeted = S.greeted;
+        S = fresh(true); S.phase = 'capture'; save();
+        renderDraft();
+        $('ticket-card').hidden = true;
+        await say(greeted ? P.tell_problem : P.greet);
+      } else {
+        await say(promptForPhase());
+      }
+      await converse();
+    } finally {
+      busy = false;
+      setMic('idle');
+    }
+  }
+
+  /** Listen → handle → listen… until a handler says the conversation turn is over. */
+  async function converse(first = null) {
+    let alts = first;
+    for (;;) {
+      if (stopLoop) return;
+      if (!alts) alts = await listenSafe();
+      if (!alts) return;
+      let again;
+      if (stopLoop) return;
+      try { again = await handle(alts); } catch (err) { console.error(err); await say(P.server_error); again = false; }
+      if (!again) return;
+      alts = null;
+    }
+  }
+
+  // Typed fallback for the phone number (shown after two missed tries).
+  function showPhoneForm() { $('phone-form').hidden = false; }
+  function hidePhoneForm() { $('phone-form').hidden = true; $('phone-input').value = ''; }
+
+  function onPhoneTyped(e) {
+    e.preventDefault();
+    const digits = $('phone-input').value.replace(/\D/g, '');
+    if (!digits) return;
+    if (S.phase === 'fill' && S.field === 'phone') S.draft.phonePartial = '';
+    takeOver([digits], digits);
+  }
+
+  /** A tap or typed answer stands in for speech: stop listening/speaking, then continue the conversation. */
+  async function takeOver(alts, shown) {
+    stopLoop = true;
+    if (rec) rec.abort();
+    stopAudio();
+    // Wait for the current listen/speak turn to unwind before taking over.
+    for (let i = 0; busy && i < 100; i++) await new Promise((r) => setTimeout(r, 50));
+    stopLoop = false;
+    if (busy) return;
+    busy = true;
+    try {
+      addLog('user', shown);
+      await converse(alts);
+    } finally {
+      busy = false;
+      setMic('idle');
+    }
+  }
+
+  // ------------------------------------------------------------ sample complaint (step 17)
+  // Plays public/audio/sample_complaint.* if recorded, then sends this transcript through the
+  // same pipeline as speech. Works without a microphone, so evaluators can always try the flow.
+  const SAMPLE = 'எங்க தெருவுல மூணு வாரமா தண்ணி வரல. கோவில் பின்னாடி, வார்டு 12. என் நம்பர் 90000 12345.';
+
+  async function onSample() {
+    if (busy) return;
+    busy = true;
+    stopLoop = false;
+    hideBanner();
+    try {
+      S = fresh(true); S.phase = 'capture'; save();
+      renderDraft();
+      $('ticket-card').hidden = true;
+      addLog('agent', { ta: 'மாதிரி புகார்:', en: 'Sample complaint:' });
+      setMic('speaking');
+      if (hasClip('sample_complaint')) await playClip('sample_complaint');
+      addLog('user', SAMPLE);
+      await converse([SAMPLE]);
+    } finally {
+      busy = false;
+      setMic('idle');
+    }
+  }
+
+  function markEngine(engine) {
+    if (serverMode !== 'ai') return;
+    const badge = $('mode-badge');
+    badge.textContent = engine === 'ai' ? 'AI mode' : 'AI mode · rules fallback';
+    badge.title = engine === 'ai' ? 'Details extracted by Claude' : 'The AI call failed or timed out, so the rules were used for this turn';
+  }
+
+  /** Step 13: when the app opens, check whether this device's latest ticket changed since it was last heard. */
+  async function checkForUpdate() {
+    const phone = storeGet(PHONE_KEY);
+    if (!phone) return;
+    try {
+      const { ticket, unseenUpdate } = await fetch(`/api/tickets/latest?phone=${encodeURIComponent(phone)}`).then((r) => r.json());
+      if (!ticket || !unseenUpdate) return;
+      pendingUpdate = ticket;
+      renderTicket(ticket, true);
+      addLog('agent', { ta: 'உங்கள் புகாரில் புதிய தகவல் உள்ளது. கேட்க மைக்கைத் தொடுங்கள்.', en: 'There is an update on your complaint. Tap the mic to hear it.' });
+    } catch { /* offline: skip */ }
+  }
+
+  // ------------------------------------------------------------ rendering (textContent only)
+
+  const DIGIT_TA = 'பூஜ்ஜியம் ஒன்று இரண்டு மூன்று நான்கு ஐந்து ஆறு ஏழு எட்டு ஒன்பது'.split(' ');
+  /** Ticket ID read letter by letter and digit by digit; each piece can be a recorded clip. */
+  function spokenId(id) {
+    const letters = [['u', 'யு'], ['k', 'கே'], ['l', 'எல்']].map(([l, ta]) => ({ ta: `${ta},`, en: `${l.toUpperCase()},`, clip: `letter_${l}` }));
+    const digits = id.replace(/\D/g, '').split('').map((d, i, all) => {
+      const end = i === all.length - 1 ? '.' : ',';
+      return { ta: `${DIGIT_TA[d]}${end}`, en: `${d}${end}`, clip: `digit_${d}` };
+    });
+    return joinParts(...letters, ...digits);
+  }
+  const spokenPhone = (p) => ({ ta: p.split('').map((d) => DIGIT_TA[d]).join(', '), en: p.split('').join(', ') });
+
+  function durationText(days) {
+    if (days == null) return null;
+    if (days % 30 === 0) return { ta: `${days / 30} மாதமாக`, en: `${days / 30} month${days === 30 ? '' : 's'}` };
+    if (days % 7 === 0) return { ta: `${days / 7} வாரமாக`, en: `${days / 7} week${days === 7 ? '' : 's'}` };
+    return { ta: `${days} நாளாக`, en: `${days} day${days === 1 ? '' : 's'}` };
+  }
+
+  function areaText(d) {
+    if (d.ward) return { ta: `வார்டு ${d.ward}`, en: `Ward ${d.ward}` };
+    if (d.panchayat) return { ta: `${d.panchayat} பஞ்சாயத்து`, en: `${d.panchayat} panchayat` };
+    return null;
+  }
+
+  const catLabel = (c) => catalog.categories[c] || { ta: c, en: c };
+
+  function summaryPrompt(d) {
+    const cat = catLabel(d.category);
+    const area = areaText(d) || { ta: '', en: '' };
+    const dur = durationText(d.durationDays);
+    const phone = spokenPhone(d.phone || '');
+    return joinParts({
+      ta: `${cat.ta} பிரச்சனை, ${area.ta}, ${d.landmark}.${dur ? ` ${dur.ta}.` : ''} மொபைல்: ${phone.ta}.`,
+      en: `${cat.en} problem, ${area.en}, ${d.landmarkEn || d.landmark}.${dur ? ` For ${dur.en}.` : ''} Mobile: ${phone.en}.`,
+    }, P.confirm_ask);
+  }
+
+  function setChip(field, value) {
+    const chip = document.querySelector(`.chip[data-field="${field}"]`);
+    chip.classList.toggle('on', Boolean(value));
+    chip.querySelector('.chip-value').textContent = value || '—';
+  }
+
+  function renderDraft() {
+    const d = S.draft || {};
+    const area = areaText(d);
+    const dur = durationText(d.durationDays);
+    setChip('category', d.category ? `${catLabel(d.category).ta} · ${catLabel(d.category).en}` : null);
+    setChip('ward', area ? area.en : null);
+    setChip('landmark', d.landmark || null);
+    setChip('duration', dur ? dur.en : null);
+    setChip('phone', d.phone ? `${d.phone.slice(0, 5)} ${d.phone.slice(5)}` : null);
+    document.querySelector('.chip[data-field="urgency"]').hidden = d.urgency !== 'high';
+
+    const show = S.phase === 'confirm' || S.phase === 'change';
+    $('summary-card').hidden = !show;
+    $('confirm-actions').hidden = S.phase !== 'confirm';
+    if (show) {
+      fillDetails($('summary-details'), [
+        ['Problem', d.category && `${catLabel(d.category).ta} · ${catLabel(d.category).en}`],
+        ['Area', area && area.en],
+        ['Landmark', d.landmarkEn ? `${d.landmark} (${d.landmarkEn})` : d.landmark],
+        ['Since', dur && dur.en],
+        ['Urgency', d.urgency === 'high' ? 'High · அவசரம்' : 'Normal'],
+        ['Phone', d.phone],
+        ['Said', d.description],
+      ]);
+    }
+  }
+
+  function renderTicket(t, isUpdate = false) {
+    $('ticket-card').hidden = false;
+    $('ticket-card').classList.toggle('update-card', isUpdate);
+    $('ticket-label-ta').textContent = isUpdate ? 'உங்கள் புகாரில் புதிய தகவல்' : 'உங்கள் டிக்கெட்';
+    $('ticket-label-en').textContent = isUpdate ? 'Update on your complaint' : 'Your ticket';
+    $('ticket-id').textContent = t.id;
+    const area = areaText(t);
+    fillDetails($('ticket-details'), [
+      ['Status', `${t.statusLabel.ta} · ${t.statusLabel.en}`],
+      ['Problem', `${t.categoryLabel.ta} · ${t.categoryLabel.en}`],
+      ['Department', t.department.en],
+      ['Area', area && area.en],
+      ['Landmark', t.landmark],
+      ['Action due', new Date(t.deadline).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })],
+    ]);
+  }
+
+  function fillDetails(dl, rows) {
+    dl.replaceChildren();
+    for (const [label, value] of rows) {
+      if (!value) continue;
+      const dt = document.createElement('dt');
+      dt.textContent = label;
+      const dd = document.createElement('dd');
+      dd.textContent = value;
+      dl.append(dt, dd);
+    }
+  }
+
+  function addLog(who, content) {
+    const li = document.createElement('li');
+    li.className = `msg ${who}`;
+    if (who === 'agent') {
+      const ta = document.createElement('span');
+      ta.lang = 'ta';
+      ta.textContent = content.ta;
+      const en = document.createElement('span');
+      en.className = 'caption';
+      en.lang = 'en';
+      en.textContent = content.en;
+      li.append(ta, en);
+    } else {
+      li.textContent = content;
+    }
+    const log = $('log');
+    log.append(li);
+    while (log.children.length > 14) log.firstElementChild.remove();
+    li.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+
+  const MIC_TEXT = {
+    idle: ['தொட்டுப் பேசுங்கள்', 'Tap to speak'],
+    listening: ['கேட்டுக்கொண்டிருக்கிறேன்… முடிந்ததும் தொடுங்கள்', 'Listening… tap when done'],
+    speaking: ['பேசிக்கொண்டிருக்கிறேன்…', 'Speaking…'],
+    thinking: ['யோசிக்கிறேன்…', 'Thinking…'],
+  };
+  function setMic(state) {
+    const btn = $('mic-btn');
+    btn.className = `mic ${state === 'idle' ? '' : state}`.trim();
+    btn.setAttribute('aria-label', MIC_TEXT[state][1]);
+    const [ta, en] = $('voice-status').children;
+    ta.textContent = MIC_TEXT[state][0];
+    en.textContent = MIC_TEXT[state][1];
+  }
+
+  function showBanner(text) { $('banner').textContent = text; $('banner').hidden = false; }
+  function hideBanner() { $('banner').hidden = true; }
+
+  function restart() {
+    stopLoop = true; // end any running conversation loop; the next mic tap clears it
+    if (rec) rec.abort();
+    stopAudio();
+    S = fresh(S.greeted); save();
+    $('log').replaceChildren();
+    $('ticket-card').hidden = true;
+    $('interim').textContent = '';
+    hidePhoneForm();
+    hideBanner();
+    renderDraft();
+  }
+
+  // ------------------------------------------------------------ start-up
+
+  async function init() {
+    const savedLang = storeGet(LANG_KEY);
+    if (savedLang) $('lang-select').value = savedLang;
+    $('lang-select').addEventListener('change', () => storeSet(LANG_KEY, lang()));
+    $('mic-btn').addEventListener('click', onMic);
+    $('restart-btn').addEventListener('click', restart);
+    $('phone-form').addEventListener('submit', onPhoneTyped);
+    $('sample-btn').addEventListener('click', onSample);
+    $('yes-btn').addEventListener('click', () => { if (S.phase === 'confirm') takeOver(['aama'], 'ஆமா · Yes'); });
+    $('no-btn').addEventListener('click', () => { if (S.phase === 'confirm') takeOver(['illai'], 'இல்லை · No'); });
+
+    if (!SR) showBanner(BANNERS.unsupported);
+    else if (!window.isSecureContext) showBanner(BANNERS.insecure);
+
+    try {
+      const [health, cat] = await Promise.all([
+        fetch('/healthz').then((r) => r.json()),
+        fetch('/api/catalog').then((r) => r.json()),
+      ]);
+      catalog = cat;
+      serverMode = health.mode;
+      const badge = $('mode-badge');
+      badge.textContent = health.mode === 'ai' ? 'AI mode' : 'Rules mode';
+      badge.title = health.mode === 'ai' ? 'Claude extracts the details; the rules take over if it fails' : 'Rule-based understanding, no API key needed';
+      badge.classList.toggle('ai', health.mode === 'ai');
+    } catch {
+      $('mode-badge').textContent = 'Offline';
+    }
+    await loadClips();
+    if (S.phase === 'idle' || S.phase === 'done') await checkForUpdate();
+    if (S.phase !== 'idle' && S.phase !== 'done') {
+      addLog('agent', { ta: 'தொடர மைக்கைத் தொடுங்கள்.', en: 'Tap the mic to continue where you left off.' });
+    }
+    renderDraft();
+  }
+
+  init();
+})();

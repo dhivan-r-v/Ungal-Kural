@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ungal Kural Officials</title>
+  <meta name="description" content="Officials' view of civic complaints: filter, update status, see clusters and escalations.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="brand-ta" lang="ta">உங்கள் குரல் · அதிகாரிகள்</span>
+      <span class="brand-en">Ungal Kural · Officials' dashboard</span>
+    </div>
+    <div class="top-actions">
+      <a class="badge" href="/">Citizen screen</a>
+    </div>
+  </header>
+
+  <main class="layout wide">
+    <section class="clock" aria-label="Demo clock">
+      <div>
+        <span class="clock-label">Demo date</span>
+        <strong id="clock-now">…</strong>
+        <span id="clock-offset" class="caption"></span>
+      </div>
+      <div class="clock-actions">
+        <button id="skip-btn" type="button" class="btn">Skip 7 days</button>
+        <button id="reset-btn" type="button" class="btn ghost">Reset demo</button>
+      </div>
+    </section>
+    <p id="clock-msg" class="note" role="status" hidden></p>
+
+    <section id="clusters" class="cluster-alerts" aria-live="polite"></section>
+
+    <section class="filters" aria-label="Filters">
+      <label>Area
+        <select id="f-ward"><option value="">All areas</option></select>
+      </label>
+      <label>Problem
+        <select id="f-category"><option value="">All problems</option></select>
+      </label>
+      <label>Status
+        <select id="f-status"><option value="">All statuses</option></select>
+      </label>
+      <span id="count" class="caption"></span>
+    </section>
+
+    <div class="table-wrap">
+      <table class="tickets">
+        <thead>
+          <tr>
+            <th>Ticket</th><th>Problem</th><th>Area</th><th>Landmark</th><th>Status</th><th>Action due</th><th>Update</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <p id="empty" class="note" hidden>No complaints match these filters.</p>
+    </div>
+  </main>
+
+  <script src="dashboard.js"></script>
+</body>
+</html>
