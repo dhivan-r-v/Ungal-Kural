@@ -16,11 +16,29 @@ test('Seed data is unchanged: 6 complaints, none of them certificates', () => {
   assert.ok(all.every((x) => x.recordType === 'complaint' && x.kycStatus === 'not_required'));
 });
 
-test('A complaint carries its office: officer, email and portal for the petition', () => {
+test('A complaint carries its office: officer, helpline and portal checked on the official site', () => {
   const a = t.createTicket({ category: 'roads', ward: '3', landmark: 'school', phone: PHONE });
   assert.equal(a.office.officerTitle, 'The Zonal Executive Engineer (Roads)');
-  assert.ok(a.office.email && a.office.portalUrl.startsWith('https://'));
-  assert.equal(a.office.verified, false, 'contacts are flagged as unverified until checked');
+  assert.equal(a.office.email, null, 'Greater Chennai Corporation publishes no complaint email');
+  assert.equal(a.office.phone, '1913');
+  assert.ok(a.office.portalUrl.startsWith('https://') && a.office.source.startsWith('https://'));
+  assert.equal(a.office.verified, true);
+  assert.equal(a.office.fallback.email, 'cmcell@tn.gov.in', 'no department email: the CM Helpline is offered');
+});
+
+test('Department contacts: only addresses the official sites publish', () => {
+  const { officeFor } = require('../server/departments');
+  assert.equal(officeFor('water').email, 'cmwssb@tn.gov.in');
+  assert.equal(officeFor('water').fallback, null);
+  assert.equal(officeFor('streetlight').email, null);
+  assert.match(officeFor('streetlight').phone, /94987 94987/);
+  const cert = officeFor('certificate', 'income');
+  assert.equal(cert.email, null, 'applications go through e-Sevai, not email');
+  assert.equal(cert.helpdeskEmail, 'tnesevaihelpdesk@tn.gov.in');
+  assert.equal(cert.fallback, null);
+  const pension = officeFor('pension');
+  assert.equal(pension.verified, false);
+  assert.equal(pension.fallback.phone, '1100');
 });
 
 test('Certificate application: own record type, Revenue/e-Sevai office, ID not checked yet', () => {

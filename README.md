@@ -108,8 +108,30 @@ POST /api/confirm ────────────────────�
   nearest common word ("அருமனை" is heard as "அரண்மனை", palace). Ungal Kural compares every heard place name, from all three
   recognition guesses, by sound with a list of known places (`server/places.csv`) and uses the closest one when it is close
   enough. Unknown places are kept as heard. The name is read back ("அருமனை பஞ்சாயத்து என்று எழுதினேன்"), and the citizen can say
-  "தப்பு, …" or type it. The repo ships a short starter list; add the official list of village and town panchayats with
-  `node scripts/import-places.js <file.csv>` (for example a Local Government Directory export with Tamil names), then rebuild.
+  "தப்பு, …" or type it. `places.csv` holds **12,843 places**, every local body in Tamil Nadu (all downloaded 29 Nov 2026):
+  * **All 12,338 village panchayats** (37 districts), in Tamil and English, from the Rural Development and Panchayat Raj
+    Department's LGD village list (<https://www.tnrd.tn.gov.in/databases.html>, "Village Panchayat LGD codes"; the English
+    and Tamil Excel files merged by LGD code).
+  * **All 479 town panchayats**, from the Directorate of Town Panchayats list
+    (<https://www.tn.gov.in/dtp/townpanchayats.pdf>, English names and districts). The PDF has no Tamil, so the Tamil
+    spelling comes from Tamil Wikipedia's district-wise list ("தமிழ்நாட்டின் பேரூராட்சிகள்"), paired by sound within each
+    district: 464 paired, 15 kept in English only (the matcher compares sounds, so Tamil speech still matches them).
+  * **All 146 municipalities and 25 corporations**: the 170 on the Commissionerate of Municipal Administration's list
+    (<https://www.tnurbantree.tn.gov.in/list-of-municipality-websites-ulb-locator/>, English names only), plus Greater
+    Chennai Corporation, which is not under that department. Tamil names and districts come from Tamil Wikipedia
+    ("தமிழ்நாட்டின் நகராட்சிகள்", "தமிழ்நாட்டின் மாநகராட்சிகள்"), paired by sound; 4 municipalities missing from Wikipedia
+    (Madukkarai, Poonamallee, Thirunindravur, Thiruverkadu) have their Tamil name and district entered by hand.
+    Eleven that were already on the list under the same sound and district (e.g. a village of the same name) were skipped.
+  * A short hand-made list of Kanniyakumari towns.
+
+  "நகராட்சி" (municipality), "மாநகராட்சி" (corporation) and their English words end a place name, as "பஞ்சாயத்து" does.
+  When a name is in several districts, the place named after its district wins ("Madurai corporation" → Madurai,
+  Madurai district, not a village called Madurai elsewhere).
+
+  Add more with `node scripts/import-places.js <file.csv>` and rebuild. The importer finds the Tamil name, English name
+  and district by their column headings, and skips a place that sounds the same as one already listed in that district.
+  A village name that exists in several districts is matched without claiming a district, and a name of several words
+  is only replaced by a place that sounds like all of it. Matching takes about 0.2 s per turn.
 * **Phone numbers** can be said in Tamil, Tanglish or English ("ninety eight", "தொண்ணூத்தி எட்டு", "double five"), split across several turns, or typed on a keypad that appears after two misses.
 * **Categories and deadlines** (Tamil Nadu): water 3 days, drainage 3, streetlight/electricity 2, garbage 2, roads 7, pension 7, other 7. Urgent complaints get half the time. A missed deadline escalates the ticket one level and adds 3 days.
 * **AI mode (optional).** Copy `.env.example` to `.env` and set `LLM_API_KEY`. The badge changes from "Rules mode" to "AI mode". On any error, timeout or refusal, the app quietly falls back to the rules.
@@ -122,7 +144,7 @@ POST /api/confirm ────────────────────�
 npm test
 ```
 
-**Score: 137 / 137 tests passing**
+**Score: 142 / 142 tests passing**
 * 70 extractor tests: Tamil, Tanglish and English complaints; place names split in two by the recogniser and fixed by voice ("அது ஒரு வார்த்தை"); 9 ways of saying a phone number;
   numbers split across turns; wrong-start and too-long numbers; Tamil numerals; 18 ways of saying yes
   ("ஆமா", "file pannu", "sari file pannu", "எஸ்"…) and 12 ways of saying no.
@@ -135,7 +157,7 @@ npm test
   kept as heard, typed names never swapped, and "தப்பு, அருமனை" as a correction.
 * 8 lifecycle tests: registered is not sent, marking sent with the department's number, officials can't close
   tickets themselves, the citizen confirming or reopening a fix, and the accountability numbers.
-* 9 ticket tests on an in-memory database: certificates kept out of cluster alerts, redirects (new
+* 10 ticket tests on an in-memory database: certificates kept out of cluster alerts, redirects (new
   department, fixed ward, audit history, escalation still works), and the redirect rules.
 
 ---
@@ -153,7 +175,7 @@ npm test
 | **`docker: command not found` / cannot connect to the Docker daemon** | Start Docker Desktop and wait until it says "Engine running". |
 | **Port 3000 is already in use** | Stop the other app, or change the left side of `ports` in `docker-compose.yml` (for example `"3100:3000"`) and open `http://localhost:3100`. |
 | **ID check: "could not load the ID reader"** | The OCR library (Tesseract.js) loads from a CDN the first time you use it, so it needs internet. The rest of the app does not depend on it. |
-| **The petition's email button is missing** | No official email is on file for that department yet. Print the petition instead. The department contacts in `server/departments.js` came from the feature spec and are marked unverified. Check them before a real pilot. |
+| **The petition offers the CM Helpline instead of the department's email** | TNPDCL and Greater Chennai Corporation publish no complaint email, only a helpline and an online complaint portal, which the petition page shows. For departments with no email of their own, the petition can go to Mudhalvarin Mugavari (CM Helpline, 1100, cmcell@tn.gov.in), which takes grievances for every department. The contacts in `server/departments.js` were checked on the departments' official websites on 29 Nov 2026 (each office records its source). Check them again before a real pilot. |
 | **I want a clean demo again** | Dashboard → **Reset demo**. It restores the sample tickets and sets the demo clock back to today. |
 
 ---

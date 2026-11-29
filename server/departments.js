@@ -1,12 +1,25 @@
 'use strict';
-// Where a petition is addressed: officer, office, email and portal for each category.
+// Where a petition is addressed: officer, office, and the department's official channels.
 // Deadlines (SLA days) stay in catalog.js so there is one source for them.
 //
-// NOT VERIFIED: these emails and portal links came from the feature spec and have not been
-// checked against the departments' own websites. The petition page says so. Confirm each
-// one (and fill in the nulls) before a real pilot. A null email disables the email button.
+// Contacts were checked on 29 Nov 2026 against each department's own website (`source`).
+// Only addresses published there are used. Departments that publish no complaint email
+// (TNPDCL, Greater Chennai Corporation) get their official helpline and online complaint
+// portal instead, and `email` is null. Offices with no channel of their own fall back to the
+// state-wide Mudhalvarin Mugavari (CM Helpline), which takes grievances for every department.
+// Check again before a real pilot: departments change these.
 
-const CONTACTS_VERIFIED = false;
+const CHECKED_ON = '2026-11-29';
+
+/** Mudhalvarin Mugavari Department (CM Helpline): grievances for any department. */
+const CM_HELPLINE = {
+  name: 'Mudhalvarin Mugavari (CM Helpline)',
+  nameTa: 'முதல்வரின் முகவரி',
+  phone: '1100',
+  email: 'cmcell@tn.gov.in',
+  portalUrl: 'https://cmhelpline.tnega.org/portal/en/home',
+  source: 'https://cmhelpline.tnega.org/portal/en/home',
+};
 
 const OFFICES = {
   water: {
@@ -15,8 +28,12 @@ const OFFICES = {
     name: 'Chennai Metro Water Supply & Sewerage Board (CMWSSB)',
     shortName: 'Metro Water Board',
     officerTitle: 'The Area Engineer / Executive Engineer',
-    email: 'complaints@cmwssb.tn.gov.in',
+    // The Board's page says email complaints go to the head office, addressed to the MD / GR&FO.
+    email: 'cmwssb@tn.gov.in',
+    phone: '044-4567 4567 (24x7) · toll-free 1916',
     portalUrl: 'https://cmwssb.tn.gov.in',
+    source: 'https://cmwssb.tn.gov.in/node/106',
+    coverage: 'Chennai city only. Elsewhere, water supply is the local body or TWAD Board.',
   },
   drainage: {
     nameTa: 'உள்ளாட்சி — வடிகால் மற்றும் கழிவுநீர்ப் பிரிவு',
@@ -25,7 +42,9 @@ const OFFICES = {
     shortName: 'Local Body (Drainage)',
     officerTitle: 'The Assistant Engineer (Drainage)',
     email: null,
+    phone: null,
     portalUrl: null,
+    source: null,
   },
   streetlight: {
     nameTa: 'தமிழ்நாடு மின் பகிர்மானக் கழகம் (TNPDCL)',
@@ -33,8 +52,11 @@ const OFFICES = {
     name: 'Tamil Nadu Power Distribution Corporation (TNPDCL, formerly TANGEDCO)',
     shortName: 'TNPDCL (EB)',
     officerTitle: 'The Assistant Executive Engineer (O&M)',
-    email: 'consumer@tangedco.org',
-    portalUrl: 'https://www.tangedco.gov.in',
+    email: null, // TNPDCL publishes no complaint email; complaints go to Minnagam or the online portal
+    phone: 'Minnagam 94987 94987',
+    portalUrl: 'https://ccms.tangedco.org/tangedco-public/',
+    source: 'https://www.tnpdcl.org/en/tnpdcl/',
+    coverage: 'Power supply. In city corporations, street lights are maintained by the corporation.',
   },
   garbage: {
     nameTa: 'உள்ளாட்சி — திடக்கழிவு மேலாண்மைத் துறை',
@@ -42,8 +64,11 @@ const OFFICES = {
     name: 'Solid Waste Management Department — Local Body',
     shortName: 'Solid Waste Management',
     officerTitle: 'The Zonal Health Officer / Conservancy Inspector',
-    email: 'swmcomplaints@chennaicorporation.gov.in',
-    portalUrl: 'https://erp.chennaicorporation.gov.in',
+    email: null, // Greater Chennai Corporation publishes no complaint email
+    phone: '1913 (Greater Chennai Corporation)',
+    portalUrl: 'https://gccservices.chennaicorporation.gov.in/pgr',
+    source: 'https://chennaicorporation.gov.in/gcc/',
+    coverage: 'Helpline and portal are for Greater Chennai Corporation. Elsewhere, the local body.',
   },
   roads: {
     nameTa: 'பெருநகர சென்னை மாநகராட்சி — சாலைகள் துறை',
@@ -51,8 +76,11 @@ const OFFICES = {
     name: 'Greater Chennai Corporation — Bus Route & Interior Roads Department',
     shortName: 'Roads Department',
     officerTitle: 'The Zonal Executive Engineer (Roads)',
-    email: 'gccroads@chennaicorporation.gov.in',
-    portalUrl: 'https://erp.chennaicorporation.gov.in',
+    email: null, // Greater Chennai Corporation publishes no complaint email
+    phone: '1913',
+    portalUrl: 'https://gccservices.chennaicorporation.gov.in/pgr',
+    source: 'https://chennaicorporation.gov.in/gcc/complaints/',
+    coverage: 'Greater Chennai Corporation. Elsewhere, the local body or Highways Department.',
   },
   pension: {
     nameTa: 'வருவாய்த் துறை — சமூகப் பாதுகாப்புத் திட்டம்',
@@ -61,7 +89,9 @@ const OFFICES = {
     shortName: 'Social Security Scheme',
     officerTitle: 'The Tahsildar (Social Security Scheme)',
     email: null,
+    phone: null,
     portalUrl: null,
+    source: null,
   },
   other: {
     nameTa: 'உள்ளாட்சி — பொதுக் குறைதீர்ப்பு',
@@ -70,7 +100,9 @@ const OFFICES = {
     shortName: 'Local Body',
     officerTitle: 'The Commissioner / Executive Officer',
     email: null,
+    phone: null,
     portalUrl: null,
+    source: null,
   },
   certificate: {
     nameTa: 'வருவாய்த் துறை மற்றும் தமிழ்நாடு இ-சேவை',
@@ -78,8 +110,13 @@ const OFFICES = {
     name: 'Revenue Department & Tamil Nadu e-Sevai (TNeGA)',
     shortName: 'Revenue / e-Sevai',
     officerTitle: 'The Tahsildar / Zonal Deputy Tahsildar',
-    email: 'esevaihelpdesk@tn.gov.in',
-    portalUrl: 'https://www.tnesevai.tn.gov.in',
+    // Applications are made at an e-Sevai centre or on the citizen portal, not by email.
+    // tnesevaihelpdesk@tn.gov.in is the portal helpdesk (for portal problems), shown as help only.
+    email: null,
+    helpdeskEmail: 'tnesevaihelpdesk@tn.gov.in',
+    phone: 'e-Sevai helpdesk 1800 425 6000 (toll-free)',
+    portalUrl: 'https://tnesevai.tn.gov.in/citizen',
+    source: 'https://tnesevai.tn.gov.in/Default.aspx',
   },
   certificate_birth: {
     nameTa: 'உள்ளாட்சி — பிறப்பு இறப்பு பதிவாளர்',
@@ -88,14 +125,26 @@ const OFFICES = {
     shortName: 'Births & Deaths Registrar',
     officerTitle: 'The Registrar of Births and Deaths',
     email: null,
+    phone: null,
     portalUrl: null,
+    source: null,
   },
 };
 
-/** Office for a ticket (birth certificates go to the local body's registrar). */
+/**
+ * Office for a ticket (birth certificates go to the local body's registrar). `verified` is true
+ * when the office's channels were checked on its official website; `fallback` is the CM Helpline,
+ * used when the office publishes no email of its own (complaints only).
+ */
 function officeFor(category, certificateType) {
-  if (category === 'certificate' && certificateType === 'birth') return { ...OFFICES.certificate_birth, verified: CONTACTS_VERIFIED };
-  return { ...(OFFICES[category] || OFFICES.other), verified: CONTACTS_VERIFIED };
+  const office = category === 'certificate' && certificateType === 'birth' ? OFFICES.certificate_birth
+    : OFFICES[category] || OFFICES.other;
+  return {
+    ...office,
+    verified: Boolean(office.source),
+    checkedOn: office.source ? CHECKED_ON : null,
+    fallback: category === 'certificate' || office.email ? null : CM_HELPLINE,
+  };
 }
 
-module.exports = { OFFICES, officeFor, CONTACTS_VERIFIED };
+module.exports = { OFFICES, CM_HELPLINE, CHECKED_ON, officeFor };

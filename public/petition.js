@@ -166,10 +166,12 @@
     note.hidden = !(isCert && t.applicantNameEn && t.applicantNameEn !== t.applicantName);
     note.textContent = `பெயரின் ஆங்கில எழுத்துக்கூட்டல் "${t.applicantNameEn}" கேட்டதை வைத்து எழுதப்பட்டது; சமர்ப்பிக்கும் முன் சரிபார்க்கவும். · The English spelling "${t.applicantNameEn}" was made from speech; check it before submitting.`;
 
-    if (dept.email) {
+    // The department's own email; else the CM Helpline (Mudhalvarin Mugavari), which takes grievances for any department.
+    const to = dept.email || (dept.fallback && dept.fallback.email);
+    if (to) {
       const mail = $('email-link');
-      mail.href = `mailto:${dept.email}?subject=${encodeURIComponent(letterFor(t, dept, 'en').subject)}&body=${encodeURIComponent(emailBody(t, dept))}`;
-      mail.textContent = `Send by email to ${dept.email}`;
+      mail.href = `mailto:${to}?subject=${encodeURIComponent(letterFor(t, dept, 'en').subject)}&body=${encodeURIComponent(emailBody(t, dept))}`;
+      mail.textContent = dept.email ? `Send by email to ${to}` : `Send to ${dept.fallback.name} (${to})`;
       mail.hidden = false;
       $('email-help').hidden = false;
     }
@@ -203,15 +205,26 @@
     if (location.hash === '#email' && !$('email-link').hidden) $('email-link').focus();
 
     const { dept } = data;
-    if (dept.portalUrl) { $('portal-link').href = dept.portalUrl; $('portal-link').hidden = false; }
-    const warn = $('contact-warning');
-    if (!dept.email && !dept.portalUrl) {
-      warn.textContent = `No official email or portal is on file for ${dept.name} yet. Print this and hand it in at the office.`;
-      warn.hidden = false;
-    } else if (!dept.verified) {
-      warn.textContent = "These department contact details have not been verified yet. Check them on the department's official website before sending.";
-      warn.hidden = false;
+    const portal = dept.portalUrl || (dept.fallback && dept.fallback.portalUrl);
+    if (portal) {
+      $('portal-link').href = portal;
+      $('portal-link').textContent = dept.portalUrl ? 'Open official complaint portal' : `Open ${dept.fallback.name} portal`;
+      $('portal-link').hidden = false;
     }
+    // How to reach the department, where the contacts came from, and what they cover.
+    const info = $('contact-info');
+    const lines = [];
+    if (dept.phone) lines.push(`Helpline: ${dept.phone}.`);
+    if (!dept.email && dept.fallback) {
+      lines.push(`${dept.name} publishes no complaint email. You can also file with ${dept.fallback.name}: call ${dept.fallback.phone} or email ${dept.fallback.email}.`);
+    }
+    if (dept.helpdeskEmail) lines.push(`Portal problems: ${dept.helpdeskEmail}.`);
+    if (dept.coverage) lines.push(dept.coverage);
+    lines.push(dept.verified
+      ? `Contacts checked on ${dept.checkedOn} on the department's official website (${dept.source}).`
+      : `${dept.name} publishes no contact online that we could check. Print this and hand it in at the office.`);
+    info.textContent = lines.join(' ');
+    info.hidden = false;
   }
 
   init();

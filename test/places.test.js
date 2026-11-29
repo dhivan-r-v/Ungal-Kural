@@ -24,9 +24,39 @@ test('Split and English spellings match too', () => {
   assert.equal(askWard('Kaliyakavilai panchayat').draft.panchayat, 'களியக்காவிளை');
 });
 
-test('An unknown place is kept as heard, not forced onto a look-alike', () => {
-  assert.equal(askWard('கோவில்பட்டி பஞ்சாயத்து').draft.panchayat, 'கோவில்பட்டி');
-  assert.equal(askWard('கோவில்பட்டி பஞ்சாயத்து').place, null);
+test('A place that sounds like nothing on the list is kept as heard', () => {
+  assert.equal(askWard('ஜிக்ஸாஃபோர்க் பஞ்சாயத்து').draft.panchayat, 'ஜிக்ஸாஃபோர்க்');
+  assert.equal(askWard('ஜிக்ஸாஃபோர்க் பஞ்சாயத்து').place, null);
+});
+
+test('Official village list: a real village panchayat is matched with its district', () => {
+  const r = askWard('பேச்சிப்பாறை பஞ்சாயத்து');
+  assert.equal(r.place.en, 'Pechiparai');
+  assert.equal(r.place.district, 'Kanniyakumari');
+});
+
+test('Official town panchayat list: a town panchayat is matched, Tamil or English', () => {
+  const r = askWard('மைலாடி பேரூராட்சி');
+  assert.equal(r.place.en, 'Mylaudy');
+  assert.equal(r.place.district, 'Kanniyakumari');
+  assert.equal(askWard('kulasekaram panchayat').draft.panchayat, 'குலசேகரம்');
+});
+
+test('Municipalities and corporations are matched too', () => {
+  const r = askWard('ஸ்ரீபெரும்புதூர் நகராட்சி');
+  assert.equal(r.draft.panchayat, 'ஸ்ரீபெரும்புதூர்', '"நகராட்சி" is not part of the name');
+  assert.equal(r.place.district, 'Kancheepuram');
+  const m = askWard('madurai corporation');
+  assert.equal(m.draft.panchayat, 'மதுரை');
+  assert.equal(m.place.district, 'Madurai', 'the city named after its district wins over a village of the same name');
+});
+
+test('A village name found in several districts does not claim one district', () => {
+  const places = require('../server/places');
+  assert.ok(places.count() > 10000, 'the official list is loaded');
+  const r = askWard('அங்கம்பாக்கம் பஞ்சாயத்து');
+  if (r.place.districts) assert.equal(r.place.district, null);
+  else assert.ok(r.place.district);
 });
 
 test('A typed name is never swapped for a look-alike', () => {

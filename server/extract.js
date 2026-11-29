@@ -139,7 +139,8 @@ const RELATION = group({
 const WARD = stems(['ward', 'vaard', 'வார்டு', 'வார்ட்']);
 const WARD_CONNECT = stems(['=number', '=no', '=num', '=nambar', '=en', 'எண்', 'நம்பர்']);
 const ORDINAL = stems(['=th', '=st', '=nd', '=rd', '=vathu', '=avathu', '=aam', '=am']);
-const PANCHAYAT = stems(['panchayat', 'panchayathu', 'பஞ்சாயத்து', 'ஊராட்சி', 'ooratchi', 'பேரூராட்சி', 'perooratchi']);
+const PANCHAYAT = stems(['panchayat', 'panchayathu', 'பஞ்சாயத்து', 'ஊராட்சி', 'ooratchi', 'பேரூராட்சி', 'perooratchi',
+  'நகராட்சி', 'nagaratchi', 'மாநகராட்சி', 'maanagaratchi', 'municipality', 'corporation']);
 // Words that end a place name when reading backwards from "panchayat" ("இது உண்ணாமல கட பஞ்சாயத்து").
 const PLACE_STOP = stems(['=itu', '=idhu', 'இது', '=atu', '=adhu', 'அது', '=enga', '=engal', 'எங்க', 'எங்கள்', '=our', '=this',
   '=it', '=is', '=the', '=in', '=from', '=naan', 'நான்', '=en', 'என்', '=oor', 'ஊர்', '=town', '=village', '=my', '=name',
@@ -760,6 +761,10 @@ function parseTurn({ alternatives, draft = {}, expecting = null, ai = null, type
     const heard = typed ? [d.panchayat] : [d.panchayat, ...placePhrases(alts)];
     place = places.matchPlace(heard);
     if (place && typed && place.score < 1) place = null;
+    // A name of several words is only replaced by a place that sounds like all of it, so
+    // "வேலம்பட்டி புது கிராமம்" isn't cut down to the village "வேலம்பட்டி".
+    const wordCount = (s) => String(s || '').trim().split(/\s+/).length;
+    if (place && wordCount(place.heard) < wordCount(d.panchayat)) place = null;
     if (place) d.panchayat = place.ta || place.en;
   }
   let phoneNote = null;

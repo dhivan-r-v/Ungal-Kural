@@ -916,13 +916,19 @@
     doc.className = 'btn doc-btn';
     box.append(doc);
     const o = t.office || {};
+    const fb = o.fallback;
     if (o.email) box.append(link(`/petition.html?id=${encodeURIComponent(t.id)}#email`, `Email ${o.shortName}`, true));
-    if (o.portalUrl) box.append(link(o.portalUrl, 'Official portal', true));
+    else if (fb && fb.email) box.append(link(`/petition.html?id=${encodeURIComponent(t.id)}#email`, 'Email CM Helpline', true));
+    if (o.portalUrl) box.append(link(o.portalUrl, 'Official complaint portal', true));
     const note = document.createElement('p');
     note.className = 'caption office-note';
-    note.textContent = o.email || o.portalUrl
-      ? `${o.name}${o.email ? ` · ${o.email}` : ''}${o.portalUrl ? ` · ${o.portalUrl}` : ''}${o.verified ? '' : ' (contact details not yet verified)'}`
-      : `${o.name || t.department.en}: no official email on file yet. Print the petition and hand it in.`;
+    note.textContent = [
+      o.name || t.department.en,
+      o.phone && `Helpline ${o.phone}`,
+      o.email,
+      !o.email && fb && `or ${fb.name}: ${fb.phone}, ${fb.email}`,
+      o.verified ? `checked ${o.checkedOn}` : 'no published contact: print the petition and hand it in',
+    ].filter(Boolean).join(' · ');
     box.append(note);
   }
 

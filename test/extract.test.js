@@ -217,7 +217,7 @@ test('Panchayat name of two words is kept whole', () => {
   assert.equal(ask('இது உண்ணாமல கட பஞ்சாயத்து.'), 'உண்ணாமலைக்கடை', 'split name, matched to the known place');
   assert.equal(ask('இது வேலம்பட்டி புது கிராமம் பஞ்சாயத்து'), 'வேலம்பட்டி புது கிராமம்', 'unknown names keep up to 3 words');
   assert.equal(ask('எங்க ஊர் சிறுமுகை பஞ்சாயத்து'), 'சிறுமுகை');
-  assert.equal(ask('ward 4 Ayyampalayam panchayat'), 'Ayyampalayam');
+  assert.equal(ask('ward 4 Ayyampalayam panchayat'), 'அய்யம்பாளையம்', 'an English name on the official list gets its Tamil spelling');
 });
 
 test('"It is one word" fixes the earlier place name and is not taken as the landmark', () => {

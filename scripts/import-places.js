@@ -9,10 +9,12 @@
 //   Tamil name   - a heading with "tamil", "local" or "name_ta"   (optional)
 //   English name - a heading with "name" (village / panchayat / local body / town), or "name_en"
 //   District     - a heading with "district"                       (optional)
-// Rows already in the list are skipped. Restart the app afterwards.
+// Rows already in the list, or that sound the same as a place in the same district, are skipped.
+// Restart the app afterwards.
 const fs = require('fs');
 const path = require('path');
 const { parseCsv } = require('../server/places');
+const { key } = require('../server/extract');
 
 const OUT = path.join(__dirname, '..', 'server', 'places.csv');
 
@@ -31,14 +33,32 @@ if (!files.length) {
 }
 
 const existing = fs.existsSync(OUT) ? parseCsv(fs.readFileSync(OUT, 'utf8').replace(/^﻿/, '')).slice(1) : [];
-const seen = new Set(existing.flatMap((r) => [r[0] && `ta:${r[0]}`, r[1] && `en:${r[1].toLowerCase()}`]).filter(Boolean));
+// One row per place: the same village name in two districts is two places.
+const idOf = (ta, en, district) => `${ta || ''}|${(en || '').toLowerCase()}|${(district || '').toLowerCase()}`;
+const seen = new Set(existing.map((r) => idOf(r[0], r[1], r[2])));
+// Also skip a place that sounds the same as one already listed in that district, so a town panchayat
+// spelt "உண்ணாமலைக் கடை" / "Unamalaikadai" doesn't sit next to "உண்ணாமலைக்கடை" / "Unnamalaikadai".
+const sound = (s) => key(s || '').replace(/\s+/g, '');
+const soundIds = (ta, en, district) => [ta && `ta:${sound(ta)}`, en && `en:${sound(en)}`].filter(Boolean).map((s) => `${s}|${(district || '').toLowerCase()}`);
+const heard = new Set(existing.flatMap((r) => soundIds(r[0], r[1], r[2])));
 const rows = [...existing];
 let added = 0;
 
 for (const file of files) {
   const [head = [], ...data] = parseCsv(fs.readFileSync(file, 'utf8').replace(/^﻿/, ''));
-  const ta = pick(head, [(x) => x === 'name_ta', (x) => x.includes('tamil'), (x) => x.includes('local language')]);
-  const district = pick(head, [(x) => x.includes('district') && x.includes('name'), (x) => x.includes('district') && !x.includes('code')]);
+  // Tamil name of the place itself, never "District Name (Tamil)" or "Block Name (Tamil)".
+  const isTa = (x) => x.includes('tamil') || x.includes('local language');
+  const notUnit = (x) => !x.includes('district') && !x.includes('block') && !x.includes('state') && !x.includes('taluk');
+  const ta = pick(head, [
+    (x) => x === 'name_ta',
+    (x) => isTa(x) && /village|panchayat|local ?body|town/.test(x) && notUnit(x),
+    (x) => isTa(x) && notUnit(x),
+  ]);
+  const district = pick(head, [
+    (x) => x === 'district',
+    (x) => x.includes('district') && x.includes('name') && !isTa(x),
+    (x) => x.includes('district') && !x.includes('code') && !isTa(x),
+  ]);
   const en = pick(head, [
     (x) => x === 'name_en',
     (x) => /(village|panchayat|local ?body|town).*name|name.*(village|panchayat|local ?body|town)/.test(x) && !x.includes('local language') && !x.includes('tamil') && !x.includes('district'),
@@ -53,10 +73,13 @@ for (const file of files) {
     const nta = ta >= 0 ? (r[ta] || '') : '';
     const nen = en >= 0 ? (r[en] || '').replace(/\b(village|town)?\s*panchayat\b/i, '').trim() : '';
     if (!nta && !nen) continue;
-    const ids = [nta && `ta:${nta}`, nen && `en:${nen.toLowerCase()}`].filter(Boolean);
-    if (ids.some((id) => seen.has(id))) continue;
-    ids.forEach((id) => seen.add(id));
-    rows.push([nta, nen, district >= 0 ? (r[district] || '') : '']);
+    const dist = district >= 0 ? (r[district] || '') : '';
+    const id = idOf(nta, nen, dist);
+    const ids = soundIds(nta, nen, dist);
+    if (seen.has(id) || (dist && ids.some((s) => heard.has(s)))) continue;
+    seen.add(id);
+    ids.forEach((s) => heard.add(s));
+    rows.push([nta, nen, dist]);
     added += 1;
   }
 }

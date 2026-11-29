@@ -7,8 +7,9 @@
 // places, and the closest one is used when it is close enough. The citizen hears the name read back
 // and can correct it.
 //
-// The list is server/places.csv (name_ta,name_en,district). The one in the repo is a short starter
-// list; load the official list of village and town panchayats with scripts/import-places.js.
+// The list is server/places.csv (name_ta,name_en,district): every village panchayat of Tamil Nadu from
+// tnrd.tn.gov.in, every town panchayat (tn.gov.in/dtp), municipality and corporation (tnurbantree). Add more with
+// scripts/import-places.js.
 const fs = require('fs');
 const path = require('path');
 
@@ -82,19 +83,33 @@ function similarity(heard, placeKey) {
  */
 function matchPlace(heardPhrases) {
   if (!PLACES.length || !keyFn) return null;
+  const phrases = [...new Set(heardPhrases.filter(Boolean))];
+  // A fragment of what was heard ("உண்ணாமல" from "உண்ணாமல கட") must beat the whole phrase clearly,
+  // or a long list always has some short village that fits the fragment.
+  const longest = Math.max(1, ...phrases.map((h) => compact(h).length));
   let best = null;
-  for (const heard of new Set(heardPhrases.filter(Boolean))) {
+  const ties = [];
+  for (const heard of phrases) {
+    const coverage = compact(heard).length / longest;
     for (const p of PLACES) {
       for (const k of p.keys) {
         const score = similarity(heard, k);
-        if (!best || score > best.score) best = { ...p, heard, score };
+        const rank = score - 0.25 * (1 - coverage);
+        if (!best || rank > best.rank + 1e-9) { best = { ...p, heard, score, rank }; ties.length = 0; ties.push(p); }
+        else if (Math.abs(rank - best.rank) < 1e-9 && (p.ta === best.ta || p.en === best.en)) ties.push(p);
       }
     }
   }
   if (!best) return null;
   const need = best.keys.some((k) => k.length <= 5) ? 0.8 : 0.7;
   if (best.score < need) return null;
-  const { keys, ...place } = best;
+  const { keys, rank, ...place } = best;
+  // The same name in several districts: don't claim one district.
+  // A place named after its district (Madurai in Madurai district) is the city, so it wins the tie.
+  const districts = new Set(ties.map((p) => p.district).filter(Boolean));
+  const hq = ties.find((p) => p.district && p.keys.includes(compact(p.district)));
+  if (districts.size > 1 && hq) Object.assign(place, { ta: hq.ta, en: hq.en, district: hq.district });
+  else if (districts.size > 1) { place.district = null; place.districts = [...districts]; }
   return place;
 }
 
