@@ -60,3 +60,19 @@ test('AI fields override the rules for that turn; rules still fill the rest', ()
   assert.equal(draft.ward, '7');
   assert.equal(draft.phone, '9876543210');
 });
+
+test('AI mode sees the details so far and can correct an earlier answer', async () => {
+  process.env.LLM_API_KEY = 'test-key';
+  let sent = '';
+  global.fetch = async (_url, opts) => {
+    sent = JSON.parse(opts.body).messages[0].content;
+    return { ok: true, json: async () => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ ...FIELDS, panchayat: 'உண்ணாமலைக்கடை', landmark: null }) }] }) };
+  };
+  const ai = await llm.extractWithAI(['உண்ணாமலை கடை அது ஒரு வார்த்தை'], 'landmark', { category: 'water', panchayat: 'உண்ணாமல கட' });
+  assert.match(sent, /Details so far: category: water; panchayat: உண்ணாமல கட/);
+  const { draft } = x.parseTurn({
+    alternatives: ['உண்ணாமலை கடை அது ஒரு வார்த்தை'], draft: { category: 'water', panchayat: 'உண்ணாமல கட' }, expecting: 'landmark',
+    ai: { ...ai, category: null, ward: null, durationDays: null, phone: null, landmarkEn: null },
+  });
+  assert.equal(draft.panchayat, 'உண்ணாமலைக்கடை');
+});

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ungal Kural Application</title>
+  <meta name="description" content="Printable petition for a complaint or certificate application filed by voice.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="petition-page">
+  <header class="top no-print">
+    <div class="brand">
+      <span class="brand-ta" lang="ta">உங்கள் குரல் · மனு / விண்ணப்பம்</span>
+      <span class="brand-en">Ungal Kural · Petition / Application</span>
+    </div>
+    <div class="top-actions">
+      <a class="badge" href="/">Citizen screen</a>
+      <a class="badge" href="/dashboard.html">Dashboard</a>
+    </div>
+  </header>
+
+  <main class="layout petition-layout">
+    <div class="toolbar no-print">
+      <button id="print-btn" type="button" class="btn">Print / Save as PDF</button>
+      <a id="email-link" class="btn ghost" href="#" hidden>Send by email</a>
+      <a id="portal-link" class="btn ghost" href="#" target="_blank" rel="noopener" hidden>Open official portal</a>
+      <div class="lang-toggle" role="group" aria-label="Language of the letter">
+        <button type="button" class="btn small" data-lang="ta" aria-pressed="true">தமிழ்</button>
+        <button type="button" class="btn small" data-lang="en" aria-pressed="false">English</button>
+      </div>
+    </div>
+    <p id="spelling-note" class="note spelling-note no-print" hidden></p>
+    <p id="email-help" class="caption no-print" hidden>
+      "Send by email" opens your email app with the address, subject and details filled in.
+      Save this page as a PDF first, then attach it before sending.
+    </p>
+    <p id="contact-warning" class="banner no-print" hidden></p>
+
+    <article id="letter" class="letter" aria-live="polite">Loading…</article>
+  </main>
+
+  <script src="petition.js"></script>
+</body>
+</html>

@@ -209,3 +209,30 @@ test('"ஃ" is not read as "k": ஃபைல் and ஃபோர் work', () =>
   assert.equal(x.detectYesNo(['ஃபைல்']), 'YES');
   assert.equal(x.extractPhone(['ஒம்பது எட்டு ஏழு ஆறு அஞ்சு ஃபோர் மூணு ரெண்டு ஒன்னு சைபர்']), '9876543210');
 });
+
+// ------------------------------------------------------------ real user test (29 Nov): a place name split in two, then corrected by voice
+
+test('Panchayat name of two words is kept whole', () => {
+  const ask = (said) => x.parseTurn({ alternatives: [said], draft: { category: 'water' }, expecting: 'ward' }).draft.panchayat;
+  assert.equal(ask('இது உண்ணாமல கட பஞ்சாயத்து.'), 'உண்ணாமலைக்கடை', 'split name, matched to the known place');
+  assert.equal(ask('இது வேலம்பட்டி புது கிராமம் பஞ்சாயத்து'), 'வேலம்பட்டி புது கிராமம்', 'unknown names keep up to 3 words');
+  assert.equal(ask('எங்க ஊர் சிறுமுகை பஞ்சாயத்து'), 'சிறுமுகை');
+  assert.equal(ask('ward 4 Ayyampalayam panchayat'), 'Ayyampalayam');
+});
+
+test('"It is one word" fixes the earlier place name and is not taken as the landmark', () => {
+  let r = x.parseTurn({ alternatives: ['தனி பிரச்சனை இருக்கு.'], draft: {} });
+  r = x.parseTurn({ alternatives: ['இது உண்ணாமல கட பஞ்சாயத்து.'], draft: r.draft, expecting: 'ward' });
+  r = x.parseTurn({ alternatives: ['உண்ணாமலை கடை வந்துட்டு உண்ணாமலை கடை அது வந்து ஒரு வார்த்தை'], draft: r.draft, expecting: 'landmark' });
+  assert.deepEqual(r.correction, { field: 'panchayat', value: 'உண்ணாமலைக்கடை' });
+  assert.equal(r.draft.panchayat, 'உண்ணாமலைக்கடை');
+  assert.equal(r.draft.landmark, null);
+  assert.equal(r.missing[0], 'landmark', 'the same question is asked again');
+});
+
+test('One-word corrections in English and on their own', () => {
+  const fix = (said, draft) => x.parseTurn({ alternatives: [said], draft: { category: 'water', ...draft }, expecting: 'landmark' }).correction;
+  assert.deepEqual(fix('அது ஒரு வார்த்தை', { panchayat: 'உண்ணாமலை கடை' }), { field: 'panchayat', value: 'உண்ணாமலைக்கடை' });
+  assert.deepEqual(fix('it is one word', { panchayat: 'Unnamalai Kadai' }), { field: 'panchayat', value: 'Unnamalaikadai' });
+  assert.equal(fix('கோவில் பின்னாடி ஒரு கடை', { panchayat: 'உண்ணாமலைக்கடை' }), undefined, 'an ordinary landmark is not a correction');
+});

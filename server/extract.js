@@ -6,6 +6,8 @@
 // "pinati"; தண்ணி and "thanni" both become "tani". Words are matched by their start,
 // so Tamil endings (தண்ணியே, kovilukku) still match, but never in the middle of a word.
 
+const { letterOf, joinName } = require('./translit');
+
 // ---------------------------------------------------------------- normalisation
 
 const CONS = {
@@ -137,7 +139,36 @@ const RELATION = group({
 const WARD = stems(['ward', 'vaard', 'வார்டு', 'வார்ட்']);
 const WARD_CONNECT = stems(['=number', '=no', '=num', '=nambar', '=en', 'எண்', 'நம்பர்']);
 const ORDINAL = stems(['=th', '=st', '=nd', '=rd', '=vathu', '=avathu', '=aam', '=am']);
-const PANCHAYAT = stems(['panchayat', 'panchayathu', 'பஞ்சாயத்து']);
+const PANCHAYAT = stems(['panchayat', 'panchayathu', 'பஞ்சாயத்து', 'ஊராட்சி', 'ooratchi', 'பேரூராட்சி', 'perooratchi']);
+// Words that end a place name when reading backwards from "panchayat" ("இது உண்ணாமல கட பஞ்சாயத்து").
+const PLACE_STOP = stems(['=itu', '=idhu', 'இது', '=atu', '=adhu', 'அது', '=enga', '=engal', 'எங்க', 'எங்கள்', '=our', '=this',
+  '=it', '=is', '=the', '=in', '=from', '=naan', 'நான்', '=en', 'என்', '=oor', 'ஊர்', '=town', '=village', '=my', '=name',
+  'ward', 'வார்டு', 'irukku', 'இருக்கு', 'irukken', 'இருக்கேன்']);
+
+// Spoken corrections: "உண்ணாமலை கடை, அது ஒரு வார்த்தை", "no, it is one word", "தப்பு, ...".
+const ONE_WORD = stems(['ஒரு வார்த்தை', 'ஒரே வார்த்தை', '1 vaarthai', '1 word', 'வார்த்தை', 'vaarthai', 'oru vaarthai', 'ore vaarthai', 'one word', 'single word', 'சேர்த்து',
+  'serthu', 'sernthu', 'சேர்ந்து']);
+const CORRECTION = stems(['thappu', 'தப்பு', 'தவறு', 'thavaru', 'wrong', 'mistake', 'திருத்து', 'thiruthu', 'திருத்தம்',
+  'maathu', 'மாத்து', 'மாற்று', 'correction', 'illa adhu', 'இல்ல அது', 'இல்லை அது', 'not that']);
+const CORRECTABLE = ['panchayat', 'landmark', 'applicantName'];
+const places = require('./places');
+
+/** Phrases of 1-3 words that could be a place name, skipping fillers, "panchayat" and numbers. */
+function placePhrases(alts) {
+  const out = [];
+  for (const a of alts) {
+    const t = tokenize(a);
+    const named = extractPanchayat(t);
+    if (named) out.push(named);
+    const words = t.words.map(cleanWord).filter((w) => {
+      const k = key(w).split(' ')[0] || '';
+      return w && !/^\d+$/.test(w) && !PLACE_STOP.some((st) => matchWord(k, st)) && !PANCHAYAT.some((st) => matchWord(k, st))
+        && !ONE_WORD.some((st) => matchWord(k, st)) && !CORRECTION.some((st) => matchWord(k, st));
+    });
+    for (let i = 0; i < words.length; i++) for (let n = 1; n <= 3 && i + n <= words.length; n++) out.push(words.slice(i, i + n).join(' '));
+  }
+  return out;
+}
 
 const UNIT = { 1: stems(['naal', 'நாள்', 'naala', 'day', 'days', 'dinam', 'தினம்']),
   7: stems(['vaaram', 'வாரம்', 'week', 'weeks']),
@@ -160,7 +191,7 @@ const YES = stems([
   'yes', 'yeah', '=ya', '=es', 'எஸ்', 'யெஸ்', 'correct', 'கரெக்ட்', 'sure', 'ஷ்யூர்', 'right', 'ரைட்', 'done',
   'file', 'ஃபைல்', 'பைல்', 'pannu', 'பண்ணு', 'pannidu', 'பண்ணிடு', 'pannunga', 'பண்ணுங்க', 'pannalam', 'பண்ணலாம்',
   'podu', 'போடு', 'podunga', 'போடுங்க', 'pottudu', 'போட்டுடு', 'seyyunga', 'செய்யுங்க', 'pathivu', 'பதிவு',
-  'register', 'ரெஜிஸ்டர்', 'submit', 'சப்மிட்', 'confirm', 'கன்பார்ம்', 'anuppu', 'அனுப்பு', 'அனுப்புங்க', '=haan',
+  'register', 'ரெஜிஸ்டர்', 'ரிஜிஸ்டர்', 'ரெஜிஸ்டர்', 'ரிஜிஸ்ட்டர்', 'apply', 'அப்ளை', 'submit', 'சப்மிட்', 'confirm', 'கன்பார்ம்', 'anuppu', 'அனுப்பு', 'அனுப்புங்க', '=haan',
 ]);
 const NO = stems([
   'illai', 'illa', 'இல்லை', 'இல்ல', '=no', 'நோ', 'nope', 'vendaam', 'vendam', 'வேண்டாம்', 'venaam', 'வேணாம்', 'வேண்டா', 'வேணா',
@@ -172,11 +203,38 @@ const NO = stems([
 const YES_PHRASE = stems(['no problem', 'problem illa', 'பிரச்சனை இல்லை', 'பிரச்சனை இல்ல', 'தப்பு இல்ல', 'thappu illa']);
 
 const CHANGE = group({
+  applicantName: ['=name', '=peyar', 'பெயர்', '=per', 'பேரு'],
+  address: ['address', 'அட்ரஸ்', 'mugavari', 'முகவரி'],
+  certificateType: ['certificate', 'சான்றிதழ்', 'saanridhal'],
   ward: ['ward', 'வார்டு', 'panchayat', 'பஞ்சாயத்து', 'area', 'idam', 'இடம்', '=oor', 'ஊர்', 'village', 'location'],
   landmark: ['landmark', 'adaiyalam', 'அடையாளம்'],
   phone: ['phone', 'போன்', 'mobile', 'மொபைல்', 'number', 'nambar', 'நம்பர்', '=en', 'எண்'],
   category: ['problem', 'pirachanai', 'பிரச்சனை', 'பிரச்னை', 'category', 'vagai', 'வகை', 'type'],
 });
+// Certificate applications. Abbreviations (SC, BC…) only pick the type once the citizen has
+// asked for a certificate: on their own, "1st", "st" and "sc" turn up in ordinary complaints.
+const CERT_TYPE = group({
+  // English words as Tamil speech recognition writes them (கம்யூனிட்டி, நேட்டிவிட்டி…) are listed too:
+  // they sound different from the English spelling once reduced to a key.
+  community: ['community', 'caste', 'jaathi', 'jathi', 'saathi', 'சாதி', 'ஜாதி', 'சமூக', 'samooga',
+    'கம்யூனிட்டி', 'கம்யூனிடி', 'கம்மியூனிட்டி', 'kamyuniti', '=கேஸ்ட்'],
+  nativity: ['nativity', 'native', 'residence', 'domicile', 'iruppidam', 'iruppida', 'இருப்பிட',
+    'நேட்டிவிட்டி', 'நேடிவிட்டி', 'நேட்டிவ்', 'ரெசிடென்ஸ்'],
+  income: ['income', 'varumanam', 'varumaana', 'வருமான', 'இன்கம்', 'இன்கம்ம்'],
+  birth: ['birth', 'pirappu', 'பிறப்பு', 'பிறந்த', 'piranda', '=பர்த்'],
+});
+const CERT_ABBR = { community: stems(['=obc', '=bc', '=mbc', '=sc', '=st', '=dnc']) };
+const CERT_WORD = stems(['certificate', 'certi', 'சர்டிபிகேட்', 'சர்டிஃபிகேட்', 'சர்ட்டிபிகேட்', 'செர்டிபிகேட்',
+  'சர்டிஃபிகெட்', 'சான்றிதழ்', 'saanridhal', 'sanridhal',
+  'சான்று', 'vinnappam', 'விண்ணப்ப']);
+
+// "en peyar Murugan", "என் பெயர் முருகன்", "my name is Murugan".
+const NAME_MARK = stems(['=peyar', '=peyaru', '=per', '=peru', '=name', 'பெயர்', 'பேரு', '=பேர்']);
+const NAME_FILLER = stems(['=en', '=ennoda', '=enoda', 'என்', 'என்னோட', 'என்னுடைய', '=my', '=is', '=naan', 'நான்',
+  '=it', '=its', '=sir', '=madam', '=enga', '=ivar', '=avar', '=amma', '=appa', '=ok', '=okay', 'sari', 'சரி']);
+const NAME_STOP = stems(['ward', 'வார்டு', 'certificate', 'சான்றிதழ்', 'number', 'நம்பர்', '=phone', 'mobile',
+  'vendum', 'venum', 'வேண்டும்', 'வேணும்', 'apply', '=for', '=and', 'matrum', 'மற்றும்', 'panchayat', 'பஞ்சாயத்து']);
+
 const CANCEL = stems(['cancel', 'vendaam', 'வேண்டாம்', 'venam', 'வேணாம்', 'stop', 'vidunga', 'விடுங்க', '=no']);
 
 const TANGLISH = stems(['thanni', 'varala', 'illa', 'kovil', 'pinnaadi', 'engal', 'enga', 'theru', 'vaaram', 'naala',
@@ -314,13 +372,87 @@ function extractWard(t) {
   return null;
 }
 
+/**
+ * Panchayat name: up to 3 words before "panchayat", so a name the recogniser split in two
+ * ("உண்ணாமல கட பஞ்சாயத்து") is kept whole instead of keeping only the last piece.
+ */
 function extractPanchayat(t) {
   for (let i = 0; i < t.toks.length; i++) {
-    if (PANCHAYAT.some((s) => matchWord(t.toks[i], s))) {
-      const wi = t.wordOf[i];
-      const prev = wi > 0 ? cleanWord(t.words[wi - 1]) : '';
-      if (prev && !/^\d+$/.test(prev)) return prev;
+    if (!PANCHAYAT.some((s) => matchWord(t.toks[i], s))) continue;
+    const name = [];
+    for (let wi = t.wordOf[i] - 1; wi >= 0 && name.length < 3; wi--) {
+      const w = cleanWord(t.words[wi]);
+      const k = key(w).split(' ')[0] || '';
+      if (!w || /^\d+$/.test(w) || PLACE_STOP.some((st) => matchWord(k, st))) break;
+      name.unshift(w);
     }
+    if (name.length) return name.join(' ');
+  }
+  return null;
+}
+
+/** Consonants of the sound key, no spaces: உண்ணாமல கட, உண்ணாமலை கடை and Unnamalaikadai all give "nmlkt". */
+const skeleton = (text) => key(text).replace(/[aeiou\s]/g, '');
+
+/**
+ * Join words the recogniser split, with the Tamil doubling a compound takes:
+ * உண்ணாமலை + கடை → உண்ணாமலைக்கடை.
+ */
+function joinWords(words) {
+  return words.reduce((acc, w) => {
+    if (/[A-Za-z]$/.test(acc) && /^[A-Za-z]/.test(w)) return acc + w.toLowerCase(); // Unnamalai Kadai → Unnamalaikadai
+    const double = /[ைி]$/.test(acc) && /^[கசதப]/.test(w) ? `${w[0]}்` : '';
+    return acc + double + w;
+  });
+}
+
+/**
+ * A correction of something said earlier, given while the app is asking for something else.
+ * Returns { field, value } or null. Two kinds:
+ *  - "one word": join the words of a place or name ("உண்ணாமலை கடை அது ஒரு வார்த்தை" → உண்ணாமலைக்கடை);
+ *  - "wrong / தப்பு": replace a value with words that sound like it.
+ * Only fields that already have a value can be corrected, and the new words must sound like the old value.
+ */
+function detectCorrection(alternatives, draft = {}) {
+  for (const a of toAlts(alternatives)) {
+    const { toks } = tokenize(a);
+    const oneWord = hasAny(toks, ONE_WORD);
+    if (!oneWord && !hasAny(toks, CORRECTION)) continue;
+    const markers = [...ONE_WORD, ...CORRECTION, ...PLACE_STOP, ...NAME_FILLER, ...NAME_MARK,
+      ...stems(['vanthu', 'வந்து', 'vandhuttu', 'வந்துட்டு', 'oru', 'ஒரு', 'ore', 'ஒரே', 'vaarthai', 'வார்த்தை', 'word', 'sollu', 'சொல்லு', 'illa', 'இல்ல', 'இல்லை', '=no'])];
+    const words = tamilDigits(a).split(/\s+/).map(cleanWord).filter(Boolean)
+      .filter((w) => !markers.some((st) => matchWord(key(w).split(' ')[0] || '', st)) && !PANCHAYAT.some((st) => matchWord(key(w).split(' ')[0] || '', st)));
+    let best = null;
+    for (const field of CORRECTABLE) {
+      const old = draft[field];
+      if (!old) continue;
+      const oldSk = skeleton(old);
+      if (oldSk.length < 2) continue;
+      for (let i = 0; i < words.length; i++) {
+        for (let n = 1; n <= 3 && i + n <= words.length; n++) {
+          const run = words.slice(i, i + n);
+          const sk = skeleton(run.join(' '));
+          const exact = sk === oldSk;
+          const grows = sk.length > oldSk.length && sk.endsWith(oldSk) && oldSk.length >= 2; // "கட" heard for "உண்ணாமலைக்கடை"
+          if (!exact && !grows) continue;
+          const score = (exact ? 100 : 50) + run.length;
+          if (!best || score > best.score) best = { field, run, score };
+        }
+      }
+    }
+    if (!best && draft.panchayat) {
+      // "தப்பு, அருமனை": a known place that sounds different from what was written.
+      const place = places.matchPlace(placePhrases([a]));
+      if (place) return { field: 'panchayat', value: place.ta, place }; // same as before: a confirmation, still not an answer
+    }
+    if (!best && oneWord) {
+      // "அது ஒரு வார்த்தை" on its own: join the one earlier answer that has several words.
+      const spaced = CORRECTABLE.filter((f) => draft[f] && /\s/.test(draft[f]));
+      if (spaced.length === 1) best = { field: spaced[0], run: draft[spaced[0]].split(/\s+/) };
+    }
+    if (!best) continue;
+    const value = (oneWord && best.field !== 'applicantName' ? joinWords(best.run) : best.run.join(' ')).slice(0, 120);
+    if (value) return { field: best.field, value }; // unchanged value: the citizen confirmed what was already written
   }
   return null;
 }
@@ -435,9 +567,16 @@ function extractPhone(alternatives) {
   return null;
 }
 
-/** Fields still needed before the complaint can be confirmed, in asking order. */
+/** Fields still needed before the complaint (or certificate application) can be confirmed, in asking order. */
 function getMissing(d) {
   const missing = [];
+  if (d.recordType === 'certificate') {
+    if (!d.certificateType) missing.push('certificateType');
+    if (!d.applicantName) missing.push('applicantName');
+    if (!d.landmark) missing.push('address'); // the applicant's address (stored in the landmark column)
+    if (!d.phone) missing.push('phone');
+    return missing;
+  }
   if (!d.category) missing.push('category');
   if (!d.ward && !d.panchayat) missing.push('ward');
   if (!d.landmark) missing.push('landmark');
@@ -470,7 +609,65 @@ function detectChange(alternatives) {
   return { field: null, cancel: false };
 }
 
+/** True when the citizen asks for a certificate rather than reporting a problem. */
+function isCertificateIntent(alternatives) {
+  return toAlts(alternatives).some((a) => {
+    const { toks } = tokenize(a);
+    return hasAny(toks, CERT_WORD) || Object.values(CERT_TYPE).some((list) => hasAny(toks, list));
+  });
+}
+
+/** "community" | "nativity" | "income" | "birth" | null. Abbreviations count only inside a certificate request. */
+function extractCertificateType(alternatives, inCertificate = false) {
+  for (const a of toAlts(alternatives)) {
+    const { toks } = tokenize(a);
+    for (const [type, list] of Object.entries(CERT_TYPE)) if (hasAny(toks, list)) return type;
+    if (inCertificate || hasAny(toks, CERT_WORD)) {
+      for (const [type, list] of Object.entries(CERT_ABBR)) if (hasAny(toks, list)) return type;
+    }
+  }
+  return null;
+}
+
+/**
+ * Applicant's name, in the citizen's own words: the words after "peyar / பெயர் / name".
+ * When `whole` is set (the app just asked for the name), a bare answer counts too.
+ * Spelled letters become a word or initials: "ஆர் ஏ ஜே" → "Raj", "பி ராஜேஷ்" → "P. ராஜேஷ்".
+ */
+function extractName(alternatives, whole = false) {
+  for (const a of toAlts(alternatives)) {
+    const words = tamilDigits(String(a)).split(/\s+/).map(cleanWord).filter(Boolean);
+    const tok = (w) => key(w).split(' ')[0] || '';
+    const isMark = (w) => NAME_MARK.some((st) => matchWord(tok(w), st));
+    const isFiller = (w) => NAME_FILLER.some((st) => matchWord(tok(w), st));
+    const isStop = (w) => isDigits(tok(w)) || NAME_STOP.some((st) => matchWord(tok(w), st))
+      || Object.values(CERT_TYPE).some((l) => l.some((st) => matchWord(tok(w), st)));
+    let from = words.findIndex(isMark);
+    if (from < 0 && !whole) continue;
+    from = from < 0 ? 0 : from + 1;
+    const picked = [];
+    let nameWords = 0;
+    for (let i = from; i < words.length && picked.length < 16; i++) {
+      const w = words[i];
+      const letter = letterOf(w);
+      // A letter counts once the name has started, or when another letter or a name follows it.
+      if (letter && (picked.length || letterOf(words[i + 1] || '') || (words[i + 1] && !isStop(words[i + 1]) && !isFiller(words[i + 1])))) {
+        picked.push(w);
+        continue;
+      }
+      if (isStop(w) || isMark(w) || isFiller(w)) { if (picked.length) break; continue; }
+      if (nameWords >= 3) break;
+      picked.push(w);
+      nameWords++;
+    }
+    const name = picked.length ? joinName(picked).slice(0, 60) : '';
+    if (name && /[\p{L}]/u.test(name)) return name;
+  }
+  return null;
+}
+
 const EMPTY_DRAFT = {
+  recordType: 'complaint', certificateType: null, applicantName: null,
   category: null, ward: null, panchayat: null, landmark: null, landmarkEn: null, durationDays: null,
   urgency: 'normal', phone: null, phonePartial: '', description: '', language: null,
 };
@@ -510,25 +707,60 @@ function trimPhone(digits) {
  * One conversation turn: merge what was just said into the draft.
  * `expecting` is the field the app just asked for (null for the opening complaint).
  */
-function parseTurn({ alternatives, draft = {}, expecting = null, ai = null }) {
+function parseTurn({ alternatives, draft = {}, expecting = null, ai = null, typed = false }) {
   const alts = toAlts(alternatives);
+  // A correction of an earlier answer: apply it and ask the same question again.
+  if (expecting) {
+    const correction = detectCorrection(alts, { ...EMPTY_DRAFT, ...draft });
+    if (correction) {
+      const d = { ...EMPTY_DRAFT, ...draft, [correction.field]: correction.value };
+      if (correction.field === 'landmark') d.landmarkEn = null;
+      return { draft: d, missing: getMissing(d), phoneNote: null, correction };
+    }
+  }
   const fresh = extractFields(alts);
   // AI mode: fields the model found (already validated by the caller) replace the rule results.
   if (ai) for (const [f, v] of Object.entries(ai)) if (v != null) fresh[f] = v;
   const d = { ...EMPTY_DRAFT, ...draft };
   const said = alts[0] ? alts[0].trim() : '';
+  const isCert = d.recordType === 'certificate';
+  if (isCert) {
+    fresh.category = null; // "water" in a name or address must not turn an application into a complaint
+    // A certificate needs a full address, not a landmark picked from a stray word ("கடை").
+    fresh.landmark = null;
+    fresh.landmarkEn = null;
+    if (expecting === 'address' && said) {
+      d.landmark = said.slice(0, 120);
+      d.landmarkEn = null;
+    }
+    const type = extractCertificateType(alts, true);
+    if (type && (!d.certificateType || expecting === 'certificateType')) d.certificateType = type;
+    const name = extractName(alts, expecting === 'applicantName');
+    if (name && (!d.applicantName || expecting === 'applicantName')) d.applicantName = name;
+  }
 
   for (const f of ['category', 'ward', 'panchayat', 'landmark', 'landmarkEn', 'durationDays', 'phone']) {
     if (fresh[f] != null && (d[f] == null || f === expecting || (expecting === 'landmark' && f === 'landmarkEn'))) d[f] = fresh[f];
   }
   if (fresh.urgency === 'high') d.urgency = 'high';
   if (!d.language) d.language = fresh.language;
+  // AI mode sees the details so far, so a value it returns may correct an earlier answer.
+  if (ai) for (const [f, v] of Object.entries(ai)) if (v != null && f !== 'urgency' && f in d) d[f] = v;
 
   if (expecting === 'category' && !fresh.category && alts.some((a) => hasAny(tokenize(a).toks, OTHER))) d.category = 'other';
   if (expecting === 'ward' && !fresh.ward && !fresh.panchayat && said) {
     const bare = tokenize(said).toks.find(isDigits);
     if (bare) d.ward = String(Number(bare));
     else d.panchayat = said.slice(0, 60);
+  }
+  // A new place name: snap it to the known place it sounds like ("அரண்மனை" heard for "அருமனை").
+  // Typed names are only tidied when they match exactly, never replaced by a look-alike.
+  let place = null;
+  if (d.panchayat && d.panchayat !== (draft.panchayat || null)) {
+    const heard = typed ? [d.panchayat] : [d.panchayat, ...placePhrases(alts)];
+    place = places.matchPlace(heard);
+    if (place && typed && place.score < 1) place = null;
+    if (place) d.panchayat = place.ta || place.en;
   }
   let phoneNote = null;
   if (expecting === 'phone') ({ partial: d.phonePartial, note: phoneNote } = phoneTurn(alts, d, fresh.phone));
@@ -538,10 +770,12 @@ function parseTurn({ alternatives, draft = {}, expecting = null, ai = null }) {
   }
   if (!expecting && said) d.description = (d.description ? `${d.description}. ${said}` : said).slice(0, 1000);
 
-  return { draft: d, missing: getMissing(d), phoneNote };
+  return { draft: d, missing: getMissing(d), phoneNote, place };
 }
+
+places.load(key);
 
 module.exports = {
   key, taToLatin, tokenize, extractFields, extractPhone, getMissing, isStatusIntent, detectYesNo, detectChange,
-  parseTurn, validPhone,
+  parseTurn, validPhone, isCertificateIntent, extractCertificateType, extractName, detectCorrection, joinWords,
 };

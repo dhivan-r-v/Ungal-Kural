@@ -8,7 +8,8 @@ const clock = require('./clock');
 const tickets = require('./tickets');
 const extract = require('./extract');
 const llm = require('./llm');
-const { CATEGORIES, STATUSES } = require('./catalog');
+const { verifyIdAgainstSpoken } = require('./idcheck');
+const { CATEGORIES, COMPLAINT_CATEGORIES, CERTIFICATES, STATUSES, OFFICER_STATUSES, SENT_VIA } = require('./catalog');
 
 const PORT = Number(process.env.PORT) || 3000;
 
@@ -43,8 +44,12 @@ const phoneOrNull = (v) => (typeof v === 'string' ? extract.validPhone(v.replace
 /** Only known draft fields, with types and lengths checked. */
 function cleanDraft(d) {
   const src = d && typeof d === 'object' ? d : {};
+  const isCert = src.recordType === 'certificate';
   return {
-    category: CATEGORIES[src.category] ? src.category : null,
+    recordType: isCert ? 'certificate' : 'complaint',
+    certificateType: isCert && CERTIFICATES[src.certificateType] ? src.certificateType : null,
+    applicantName: isCert ? str(src.applicantName, 60) : null,
+    category: COMPLAINT_CATEGORIES.includes(src.category) ? src.category : null,
     ward: str(src.ward, 40),
     panchayat: str(src.panchayat, 60),
     landmark: str(src.landmark, 120),
@@ -58,14 +63,14 @@ function cleanDraft(d) {
   };
 }
 
-const EXPECTABLE = ['category', 'ward', 'landmark', 'phone'];
+const EXPECTABLE = ['category', 'ward', 'landmark', 'phone', 'certificateType', 'applicantName', 'address'];
 
 /** Keep only AI fields that would pass the same checks as a citizen's draft. */
 function cleanAI(ai) {
   if (!ai || typeof ai !== 'object') return null;
   const ward = str(ai.ward, 40);
   return {
-    category: CATEGORIES[ai.category] ? ai.category : null,
+    category: COMPLAINT_CATEGORIES.includes(ai.category) ? ai.category : null,
     ward: ward && /^\d{1,3}$/.test(ward) ? String(Number(ward)) : null,
     panchayat: str(ai.panchayat, 60),
     landmark: str(ai.landmark, 120),
@@ -91,7 +96,7 @@ app.get('/api/audio', (_req, res) => {
 
 app.get('/api/catalog', (_req, res) => {
   const categories = Object.fromEntries(Object.entries(CATEGORIES).map(([k, c]) => [k, { en: c.en, ta: c.ta, department: c.dept, slaDays: c.slaDays }]));
-  res.json({ categories, statuses: STATUSES });
+  res.json({ categories, complaintCategories: COMPLAINT_CATEGORIES, certificates: CERTIFICATES, statuses: STATUSES, officerStatuses: OFFICER_STATUSES, sentVia: SENT_VIA });
 });
 
 // One conversation turn: status question, or merge new details into the complaint draft.
@@ -100,19 +105,34 @@ app.post('/api/parse', async (req, res) => {
   const expecting = EXPECTABLE.includes(req.body.expecting) ? req.body.expecting : null;
   const savedPhone = phoneOrNull(req.body.savedPhone);
 
-  if (!expecting && extract.isStatusIntent(alternatives)) {
+  // The opening sentence, or the answer to "what's the problem?", can still be a status question
+  // or a certificate request: the first thing heard is often misheard ("சுதேச விஷ் யூ இன்").
+  const opening = !expecting || expecting === 'category';
+  if (opening && extract.isStatusIntent(alternatives)) {
     return res.json({ intent: 'CHECK_STATUS', ticket: savedPhone ? tickets.latestByPhone(savedPhone) : null });
   }
 
-  const ai = llm.enabled() ? cleanAI(await llm.extractWithAI(alternatives, expecting)) : null;
-  const { draft, phoneNote } = extract.parseTurn({ alternatives, draft: cleanDraft(req.body.draft), expecting, ai });
+  // "I need an income certificate": switch a fresh conversation to a certificate application.
+  const incoming = cleanDraft(req.body.draft);
+  let turnExpecting = expecting;
+  if (opening && incoming.recordType === 'complaint' && !incoming.category && extract.isCertificateIntent(alternatives)) {
+    incoming.recordType = 'certificate';
+    turnExpecting = null; // now an opening request: take type, name, area and phone from it
+    incoming.description = ''; // drop the misheard first attempt from the application
+  }
+  const isCert = incoming.recordType === 'certificate';
+  // AI mode knows complaint fields only; certificate applications always use the rules.
+  const ai = llm.enabled() && !isCert ? cleanAI(await llm.extractWithAI(alternatives, turnExpecting, incoming)) : null;
+  const { draft, phoneNote, correction, place } = extract.parseTurn({
+    alternatives, draft: incoming, expecting: turnExpecting, ai, typed: req.body.typed === true,
+  });
   // Debug aid: show what the browser heard when an asked-for field still did not parse.
-  if (expecting && extract.getMissing(draft)[0] === expecting) {
-    console.log(`[parse] no ${expecting} in: ${alternatives.map((a) => JSON.stringify(a)).join(' | ')}`);
+  if (turnExpecting && !correction && extract.getMissing(draft)[0] === turnExpecting) {
+    console.log(`[parse] no ${turnExpecting} in: ${alternatives.map((a) => JSON.stringify(a)).join(' | ')}`);
   }
   // Reuse this device's saved phone; it is read back in the summary, so the citizen still confirms it.
   if (!draft.phone && savedPhone) draft.phone = savedPhone;
-  res.json({ intent: 'FILE_COMPLAINT', draft, missing: extract.getMissing(draft), phoneNote, engine: ai ? 'ai' : 'rules' });
+  res.json({ intent: isCert ? 'APPLY_CERTIFICATE' : 'FILE_COMPLAINT', draft, missing: extract.getMissing(draft), phoneNote, correction: correction || null, place: place || (correction && correction.place) || null, engine: ai ? 'ai' : 'rules' });
 });
 
 // Read-back answer: "aama / seri / yes" files the ticket.
@@ -157,18 +177,66 @@ app.post('/api/tickets/:id/seen', (req, res) => {
   res.json({ ok: true });
 });
 
+// One ticket with its office's contact details (petition page).
+app.get('/api/tickets/:id', (req, res) => {
+  const ticket = tickets.getTicket(req.params.id);
+  if (!ticket) return res.status(404).json({ error: 'ticket not found' });
+  res.json({ ticket, dept: ticket.office });
+});
+
+// Officials: move a ticket to the right department and/or fix its ward (keeps an audit note).
+app.patch('/api/tickets/:id/redirect', (req, res) => {
+  const b = req.body || {};
+  const category = str(b.category ?? b.newCategory, 20);
+  const ward = str(b.ward ?? b.newWard, 40);
+  if (!category && !ward) throw badRequest('give a category and/or a ward');
+  const ticket = tickets.redirectTicket(req.params.id, { category, ward, reason: str(b.reason, 200) || '' });
+  if (!ticket) return res.status(404).json({ error: 'ticket not found' });
+  res.json({ ticket });
+});
+
+// Certificate applications: compare text read from an ID card (OCR runs in the browser) with
+// the spoken name and address. Only the result and a masked ID number are stored.
+app.post('/api/tickets/:id/id-check', (req, res) => {
+  const ticket = tickets.getTicket(req.params.id);
+  if (!ticket) return res.status(404).json({ error: 'ticket not found' });
+  if (ticket.recordType !== 'certificate') throw badRequest('ID checks are for certificate applications only');
+  const ocrText = req.body && req.body.ocrText;
+  if (typeof ocrText !== 'string' || !ocrText.trim()) throw badRequest('ocrText must be a non-empty string');
+  const report = verifyIdAgainstSpoken(ocrText, ticket);
+  const updated = tickets.recordIdCheck(ticket.id, report.kycStatus, report.idRef);
+  res.json({ report, ticket: updated });
+});
+
 app.get('/api/tickets', (req, res) => {
   const filters = {
     ward: str(req.query.ward, 60),
     category: CATEGORIES[req.query.category] ? req.query.category : null,
     status: STATUSES[req.query.status] ? req.query.status : null,
   };
-  res.json({ now: clock.now(), tickets: tickets.listTickets(filters), clusters: tickets.findClusters() });
+  res.json({ now: clock.now(), tickets: tickets.listTickets(filters), clusters: tickets.findClusters(), accountability: tickets.accountability() });
+});
+
+// Officials: record that the ticket was forwarded to the department (and its complaint number).
+app.patch('/api/tickets/:id/sent', (req, res) => {
+  const b = req.body || {};
+  const ticket = tickets.markSent(req.params.id, { via: str(b.via, 20), ref: str(b.ref ?? b.officialRef, 60) });
+  if (!ticket) return res.status(404).json({ error: 'ticket not found' });
+  res.json({ ticket });
+});
+
+// Citizen: "is it really fixed?" after an officer marked the ticket resolved. Spoken yes/no or { fixed }.
+app.post('/api/tickets/:id/verdict', (req, res) => {
+  const b = req.body || {};
+  const answer = typeof b.fixed === 'boolean' ? (b.fixed ? 'YES' : 'NO') : extract.detectYesNo(alternativesFrom(b));
+  if (answer === 'UNKNOWN') return res.json({ answer });
+  const ticket = tickets.citizenVerdict(req.params.id, answer === 'YES');
+  if (!ticket) return res.status(404).json({ error: 'ticket not found' });
+  res.json({ answer, ticket });
 });
 
 app.patch('/api/tickets/:id', (req, res) => {
   const status = req.body && req.body.status;
-  if (!STATUSES[status]) throw badRequest(`status must be one of: ${Object.keys(STATUSES).join(', ')}`);
   const ticket = tickets.updateStatus(req.params.id, status);
   if (!ticket) return res.status(404).json({ error: 'ticket not found' });
   res.json({ ticket });

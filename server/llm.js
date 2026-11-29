@@ -31,7 +31,9 @@ const SCHEMA = {
 
 const SYSTEM = `You extract civic complaint details for a Tamil Nadu complaint line.
 Input is a speech-recognition transcript (up to 3 guesses) in Tamil script, Tanglish (Tamil in Latin letters) or English, plus what the app asked for.
-Return only details actually said in this turn; use null for anything not said. Never guess.
+You also get the details collected so far. Return only details said in this turn; use null for anything not said and for details that stay the same. Never guess.
+- Corrections: if the citizen corrects an earlier detail ("no, it is one word", "அது ஒரு வார்த்தை", "தப்பு", "not X, Y"), return the corrected value for that field, even if the app asked for something else. Speech recognition often splits one Tamil place name into two words (உண்ணாமல கட for உண்ணாமலைக்கடை); when the citizen says it is one word, join it with the usual Tamil spelling.
+- A correction is not an answer to the question asked: leave the asked-for field null unless it was also answered.
 - category: water (drinking water / no supply / pipe), drainage (sewage, overflow), streetlight (street light, current pole), garbage, roads (potholes, road damage), pension (old-age/widow pension), other.
 - ward: the ward number as digits only, e.g. "12". panchayat: a village panchayat name if given instead of a ward.
 - landmark: the landmark exactly as the citizen said it, in their script. landmarkEn: a short English translation, e.g. "behind the temple".
@@ -43,7 +45,9 @@ Return only details actually said in this turn; use null for anything not said. 
  * Extract fields from one turn. Returns an object shaped like SCHEMA, or null on any error,
  * timeout, refusal or truncated reply.
  */
-async function extractWithAI(alternatives, expecting) {
+async function extractWithAI(alternatives, expecting, draft = {}) {
+  const known = ['category', 'ward', 'panchayat', 'landmark', 'durationDays', 'phone']
+    .filter((f) => draft[f] != null && draft[f] !== '').map((f) => `${f}: ${draft[f]}`).join('; ');
   if (!enabled()) return null;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
@@ -63,7 +67,7 @@ async function extractWithAI(alternatives, expecting) {
         output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
         messages: [{
           role: 'user',
-          content: `App asked for: ${expecting || 'the complaint (first turn)'}\nTranscript guesses:\n${alternatives.map((a, i) => `${i + 1}. ${a}`).join('\n')}`,
+          content: `Details so far: ${known || 'none'}\nApp asked for: ${expecting || 'the complaint (first turn)'}\nTranscript guesses:\n${alternatives.map((a, i) => `${i + 1}. ${a}`).join('\n')}`,
         }],
       }),
     });

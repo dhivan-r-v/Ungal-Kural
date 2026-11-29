@@ -1,0 +1,53 @@
+'use strict';
+// Misheard place names matched by sound against the list of known places (server/places.csv).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const x = require('../server/extract');
+
+const askWard = (said, typed = false) => x.parseTurn({ alternatives: [].concat(said), draft: { category: 'water' }, expecting: 'ward', typed });
+
+// Real user test (29 Nov): "அருமனை" was heard as "அரண்மனை" (palace), a common word.
+test('A misheard village is matched to the known place it sounds like', () => {
+  const r = askWard('அரண்மனை பஞ்சாயத்');
+  assert.equal(r.draft.panchayat, 'அருமனை');
+  assert.equal(r.place.en, 'Arumanai');
+  assert.equal(r.place.district, 'Kanniyakumari');
+  assert.equal(askWard('அரண்மனை').draft.panchayat, 'அருமனை', 'also without the word "panchayat"');
+});
+
+test('The best of the three recognition guesses is used', () => {
+  assert.equal(askWard(['இது அரண்மனை பஞ்சாயத்து', 'arumanai panchayat']).place.score, 1);
+});
+
+test('Split and English spellings match too', () => {
+  assert.equal(askWard('இது உண்ணாமல கட பஞ்சாயத்து.').draft.panchayat, 'உண்ணாமலைக்கடை');
+  assert.equal(askWard('Kaliyakavilai panchayat').draft.panchayat, 'களியக்காவிளை');
+});
+
+test('An unknown place is kept as heard, not forced onto a look-alike', () => {
+  assert.equal(askWard('கோவில்பட்டி பஞ்சாயத்து').draft.panchayat, 'கோவில்பட்டி');
+  assert.equal(askWard('கோவில்பட்டி பஞ்சாயத்து').place, null);
+});
+
+test('A typed name is never swapped for a look-alike', () => {
+  assert.equal(askWard('அரண்மனை', true).draft.panchayat, 'அரண்மனை');
+  assert.equal(askWard('arumanai', true).draft.panchayat, 'அருமனை', 'an exact match is tidied to the listed spelling');
+});
+
+test('A ward number or a landmark is not treated as a place', () => {
+  assert.equal(askWard('வார்டு 12').draft.panchayat, null);
+  const r = x.parseTurn({ alternatives: ['அரண்மனை பக்கத்துல'], draft: { category: 'water', ward: '4' }, expecting: 'landmark' });
+  assert.equal(r.draft.panchayat, null);
+});
+
+test('"தப்பு, அருமனை" corrects the place while another question is asked', () => {
+  const r = x.parseTurn({ alternatives: ['தப்பு அருமனை'], draft: { category: 'water', panchayat: 'அரண்மனை' }, expecting: 'landmark' });
+  assert.equal(r.correction.value, 'அருமனை');
+  assert.equal(r.draft.panchayat, 'அருமனை');
+  assert.equal(r.draft.landmark, null);
+});
+
+test('The importer reads quoted CSV cells', () => {
+  const { parseCsv } = require('../server/places');
+  assert.deepEqual(parseCsv('a,"b, c",d\n'), [['a', 'b, c', 'd']]);
+});

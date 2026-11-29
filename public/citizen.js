@@ -29,13 +29,27 @@
     status_none: { ta: 'இந்த எண்ணில் எந்தப் புகாரும் கிடைக்கவில்லை.', en: "I couldn't find any complaint for this number." },
     server_error: { ta: 'மன்னிக்கவும், ஏதோ தவறு நடந்தது. மீண்டும் முயற்சிக்கவும்.', en: 'Sorry, something went wrong. Please try again.' },
     yes_or_no: { ta: 'ஆமா அல்லது இல்லை சொல்லுங்கள்.', en: 'Please say yes or no.' },
+    verify_ask: { ta: 'உண்மையிலேயே சரியாகிவிட்டதா? ஆமா அல்லது இல்லை சொல்லுங்கள்.', en: 'Is it really fixed? Say yes or no.', clip: 'verify_ask' },
+    verify_thanks: { ta: 'நன்றி. புகார் முடிந்தது என்று பதிவு செய்தேன்.', en: 'Thank you. I have closed the complaint.', clip: 'verify_thanks' },
+    verify_reopened: { ta: 'சரி. புகாரை மீண்டும் திறந்து மேல் அதிகாரிக்கு அனுப்பினேன். மூன்று நாட்களுக்குள் நடவடிக்கை எடுக்க வேண்டும்.', en: 'Okay. I reopened the complaint and sent it to a senior officer, with action due in 3 days.', clip: 'verify_reopened' },
     tell_problem: { ta: 'உங்கள் பிரச்சனையைச் சொல்லுங்கள்.', en: 'Tell me your problem.' },
     category_quiz_start: { ta: 'சரி, ஒவ்வொன்றாகக் கேட்கிறேன். ஆமா அல்லது இல்லை சொல்லுங்கள்.', en: "Okay, I'll ask one by one. Just say yes or no." },
     update_intro: { ta: 'உங்கள் புகாரில் புதிய தகவல் உள்ளது.', en: 'There is an update on your complaint.' },
-    filed: { ta: 'உங்கள் புகார் பதிவு செய்யப்பட்டது. டிக்கெட் எண்:', en: 'Your complaint is filed. Ticket number:' },
+    filed: { ta: 'உங்கள் புகார் பதிவு செய்யப்பட்டது. டிக்கெட் எண்:', en: 'Your complaint is registered. Ticket number:' },
     again: { ta: 'மீண்டும்:', en: 'Again:' },
     your_complaint: { ta: 'உங்கள் புகார்', en: 'Your complaint' },
     confirm_ask: { ta: 'புகாரைப் பதிவு செய்யட்டுமா? ஆமா அல்லது இல்லை சொல்லுங்கள்.', en: 'Shall I file it? Say yes or no.' },
+    // Certificate applications
+    cert_intro: { ta: 'சரி, உங்கள் சான்றிதழ் விண்ணப்பத்தைப் பதிவு செய்கிறேன்.', en: "Okay, I'll register your certificate application." },
+    ask_certificateType: { ta: 'எந்தச் சான்றிதழ்? சாதி, இருப்பிட, வருமான, அல்லது பிறப்புச் சான்றிதழ்?', en: 'Which certificate? Community, nativity, income, or birth certificate?' },
+    ask_applicantName: { ta: 'யாருடைய பெயரில் சான்றிதழ் வேண்டும்? பெயரைச் சொல்லுங்கள், அல்லது கீழே டைப் செய்யுங்கள்.', en: 'Whose name should the certificate be in? Say the name, or type it below.' },
+    ask_address: { ta: 'உங்கள் முகவரியைச் சொல்லுங்கள். வீட்டு எண், தெரு, ஊர் அல்லது வார்டு.', en: 'Tell me your address: house number, street, and village or ward.' },
+    confirm_ask_cert: { ta: 'விண்ணப்பத்தைப் பதிவு செய்யட்டுமா? ஆமா அல்லது இல்லை சொல்லுங்கள்.', en: 'Shall I register the application? Say yes or no.' },
+    filed_cert: { ta: 'உங்கள் விண்ணப்பம் பதிவு செய்யப்பட்டது. குறிப்பு எண்:', en: 'Your application is registered. Reference number:' },
+    cert_next: { ta: 'இந்த எண், ஆதார் மற்றும் ரேஷன் கார்டுடன் இ-சேவை மையத்துக்குச் செல்லுங்கள். விண்ணப்பத்தை இந்தத் திரையிலிருந்து அச்சிடலாம்.', en: 'Take this number, your Aadhaar and ration card to the e-Sevai centre. You can print the application from this screen.' },
+    update_intro_cert: { ta: 'உங்கள் விண்ணப்பத்தில் புதிய தகவல் உள்ளது.', en: 'There is an update on your application.' },
+    your_application: { ta: 'உங்கள் விண்ணப்பம்', en: 'Your application' },
+    what_change_cert: { ta: 'சரி. எதை மாற்ற வேண்டும்? சான்றிதழ் வகை, பெயர், முகவரி, அல்லது மொபைல் எண்?', en: 'Okay. What should I change? The certificate, the name, the address, or the mobile number?' },
   };
   // Each fixed prompt can be replaced by a recording named after its key: public/audio/greet.mp3, …
   for (const [name, prompt] of Object.entries(P)) prompt.clip = name;
@@ -53,11 +67,28 @@
   // Spoken status: a fixed part (recordable clip) and, where needed, a dynamic part.
   const STATUS_LINE = {
     filed: (t) => [
-      { ta: 'உரிய துறைக்கு அனுப்பப்பட்டுள்ளது:', en: 'It has reached the department:', clip: 'status_filed' },
+      { ta: 'உங்கள் குரலில் பதிவாகியுள்ளது. இன்னும் துறைக்கு அனுப்பப்படவில்லை. அனுப்பியதும் சொல்வேன். துறை:', en: 'It is registered with Ungal Kural but not sent yet. I will tell you when it is sent. Department:', clip: 'status_filed' },
       { ta: `${t.department.ta}.`, en: `${t.department.en}.` },
     ],
+    sent: (t) => [
+      { ta: 'துறைக்கு அனுப்பப்பட்டுள்ளது:', en: 'It has been sent to the department:', clip: 'status_sent' },
+      { ta: `${t.department.ta}, ${t.sentViaLabel ? t.sentViaLabel.ta : ''} வழியாக.`, en: `${t.department.en}, by ${t.sentViaLabel ? t.sentViaLabel.en : 'the department'}.` },
+      ...(t.officialRef ? [{ ta: `துறையின் புகார் எண்: ${t.officialRef}.`, en: `Their complaint number is ${t.officialRef}.` }] : []),
+    ],
     in_progress: () => [{ ta: 'ஒரு அதிகாரி இதில் வேலை செய்துகொண்டிருக்கிறார்.', en: 'An officer is working on it.', clip: 'status_in_progress' }],
-    resolved: () => [{ ta: 'சரி செய்யப்பட்டதாக அதிகாரி சொல்கிறார். இன்னும் சரியாகவில்லை என்றால், மீண்டும் புகார் சொல்லுங்கள்.', en: 'The officer has marked it fixed. If it is not really fixed, tell me again.', clip: 'status_resolved' }],
+    resolved: () => [
+      { ta: 'சரி செய்துவிட்டதாக அதிகாரி சொல்கிறார்.', en: 'The officer says it is fixed.', clip: 'status_resolved' },
+      P.verify_ask,
+    ],
+    closed: () => [{ ta: 'சரியாகிவிட்டது என்று நீங்கள் உறுதி செய்தீர்கள். புகார் முடிந்தது.', en: 'You confirmed it is fixed. The complaint is closed.', clip: 'status_closed' }],
+    reopened: (t) => [
+      { ta: 'இன்னும் சரியாகவில்லை என்று சொன்னீர்கள். புகார் மீண்டும் திறக்கப்பட்டு மேல் அதிகாரிக்கு அனுப்பப்பட்டது.', en: 'You said it is not fixed, so it was reopened and sent to a senior officer.', clip: 'status_reopened' },
+      { ta: `புதிய காலக்கெடு: ${daysLeft(t)} நாட்கள்.`, en: `New deadline: ${daysLeft(t)} days.` },
+    ],
+    redirected: (t) => [
+      { ta: 'சரியான துறைக்கு மாற்றப்பட்டுள்ளது:', en: 'It has been moved to the right department:', clip: 'status_redirected' },
+      { ta: `${t.department.ta}.`, en: `${t.department.en}.` },
+    ],
     escalated: (t) => [
       { ta: 'காலக்கெடுவுக்குள் சரி செய்யப்படாததால், மேல் அதிகாரிக்கு அனுப்பப்பட்டுள்ளது.', en: 'It missed its deadline, so it has been sent to a senior officer.', clip: 'status_escalated' },
       { ta: `நிலை ${t.escalationLevel}. புதிய காலக்கெடு: ${daysLeft(t)} நாட்கள்.`, en: `Level ${t.escalationLevel}. New deadline: ${daysLeft(t)} days.` },
@@ -82,6 +113,7 @@
   let stopLoop = false; // set when typed input takes over from the voice loop
   let pendingUpdate = null; // ticket that changed since the citizen last heard about it (step 13)
   let serverMode = 'rules';
+  let typedTurn = false; // the next answer was typed, so place names are not swapped for look-alikes
 
   function load() {
     try { return { ...fresh(), ...JSON.parse(sessionStorage.getItem(SESSION_KEY) || '{}') }; } catch { return fresh(); }
@@ -137,12 +169,12 @@
       for (const f of files) clips.set(f.replace(/\.[^.]+$/, '').toLowerCase().replace(/[\s-]+/g, '_'), f);
     } catch { /* no clips: browser voices only */ }
   }
-  const hasClip = (name) => Boolean(name && clips.has(name));
+  const hasClip = (name) => Boolean(name && clips.has(name.toLowerCase()));
 
   let audioEl = null;
   function playClip(name) {
     return new Promise((resolve) => {
-      const a = new Audio(`/audio/${encodeURIComponent(clips.get(name))}`);
+      const a = new Audio(`/audio/${encodeURIComponent(clips.get(name.toLowerCase()))}`);
       audioEl = a;
       let timer = null;
       const done = () => { clearTimeout(timer); if (audioEl === a) audioEl = null; setTimeout(resolve, 150); };
@@ -240,6 +272,7 @@
 
   /** Listen once, retrying on silence. Returns alternatives, or null when the turn should stop. */
   async function listenSafe() {
+    syncTextForm();
     let silences = 0; // kept apart from S.fails, which counts answers that did not parse
     for (;;) {
       try {
@@ -285,24 +318,57 @@
       case 'change': return handleChange(alts);
       case 'status_phone': return handleStatusPhone(alts);
       case 'quiz': return handleQuiz(alts);
+      case 'verify': return handleVerify(alts);
       default: return false;
     }
+  }
+
+  const CORRECTED = {
+    panchayat: { ta: 'ஊர் பெயர்', en: 'place name' },
+    landmark: { ta: 'அடையாளம்', en: 'landmark' },
+    applicantName: { ta: 'பெயர்', en: 'name' },
+  };
+
+  function placeEcho(name, place) {
+    const en = place && place.en ? place.en : name;
+    const district = place && place.district ? `, ${place.district} district` : '';
+    return { ta: `${name} பஞ்சாயத்து என்று எழுதினேன்.`, en: `I wrote ${en} panchayat${district}.` };
   }
 
   async function handleParse(alts) {
     const data = await api('/api/parse', {
       alternatives: alts, draft: S.draft, expecting: S.phase === 'fill' ? S.field : null, savedPhone: storeGet(PHONE_KEY) || '',
+      typed: typedTurn,
     });
+    typedTurn = false;
     if (data.intent === 'CHECK_STATUS') {
-      if (data.ticket) { await announceStatus(data.ticket); finish(); return false; }
+      if (data.ticket) { if (await announceStatus(data.ticket)) return true; finish(); return false; }
       S.phase = 'status_phone'; S.fails = 0; save();
       await say(P.ask_status_phone);
       return true;
     }
     if (data.engine) markEngine(data.engine);
     const before = (S.draft && S.draft.phonePartial) || '';
+    const placeBefore = (S.draft && S.draft.panchayat) || null;
+    const becameCert = data.intent === 'APPLY_CERTIFICATE' && (S.draft || {}).recordType !== 'certificate';
     S.draft = data.draft;
     renderDraft();
+    if (data.correction && S.phase === 'fill' && data.missing.length) {
+      // "உண்ணாமலை கடை, அது ஒரு வார்த்தை": an earlier answer was fixed. Say so, then ask the next question again.
+      const label = CORRECTED[data.correction.field] || CORRECTED.panchayat;
+      S.field = data.missing[0]; S.fails = 0; save();
+      await say(joinParts({
+        ta: `சரி, ${label.ta}: ${data.correction.value} என்று திருத்தினேன்.`,
+        en: `Okay, I corrected the ${label.en} to ${data.correction.value}.`,
+      }, P[`ask_${S.field}`]));
+      return true;
+    }
+    if (becameCert && data.missing.length) {
+      // First turn of a certificate application: say so, then ask for the first missing detail.
+      S.fails = 0; S.phase = 'fill'; S.field = data.missing[0]; save();
+      await say(joinParts(P.cert_intro, P[`ask_${S.field}`]));
+      return true;
+    }
     if (data.missing.length) {
       const next = data.missing[0];
       // Part of the number arrived: read back what we have and ask for the rest (not a failure).
@@ -351,10 +417,13 @@
         S.fails = 0;
       }
       S.phase = 'fill'; S.field = next; save();
-      await say(P[`ask_${S.field}`]);
+      // Read a new place name back, so a misheard one is caught now ("தப்பு, அருமனை" fixes it).
+      const place = data.draft.panchayat && data.draft.panchayat !== placeBefore ? placeEcho(data.draft.panchayat, data.place) : null;
+      await say(place ? joinParts(place, P[`ask_${S.field}`]) : P[`ask_${S.field}`]);
       return true;
     }
     hidePhoneForm();
+    $('text-form').hidden = true;
     S.fails = 0;
     S.phase = 'confirm'; S.field = null; save();
     renderDraft();
@@ -384,18 +453,29 @@
       S = fresh(true); S.phase = 'done'; save();
       renderDraft();
       renderTicket(data.ticket);
+      showTicketCard();
       const id = spokenId(data.ticket.id);
+      if (data.ticket.recordType === 'certificate') {
+        await say(joinParts(P.filed_cert, id, P.again, id, {
+          ta: `இது ${data.ticket.department.ta} அலுவலகத்துக்கானது.`,
+          en: `It is for the ${data.ticket.department.en}.`,
+        }));
+        await say(P.cert_next);
+        showTicketCard();
+        return false;
+      }
       const days = Math.max(1, Math.round((data.ticket.deadline - data.ticket.createdAt) / 86400000));
       await say(joinParts(P.filed, id, P.again, id, {
-        ta: `அனுப்பப்பட்ட இடம்: ${data.ticket.department.ta}. ${days} நாட்களுக்குள் நடவடிக்கை எடுக்க வேண்டும்.`,
-        en: `It has gone to the ${data.ticket.department.en}, with action due within ${days} days.`,
+        ta: `இது ${data.ticket.department.ta} துறைக்கு அனுப்பப்படும்; அனுப்பியதும் சொல்வேன். ${days} நாட்களுக்குள் நடவடிக்கை எடுக்க வேண்டும்.`,
+        en: `It will be sent to the ${data.ticket.department.en}, and I will tell you when it is. Action is due within ${days} days.`,
       }));
       await say(P.saved);
+      showTicketCard();
       return false;
     }
     if (data.confirmed === 'NO') {
       S.phase = 'change'; save();
-      await say(P.what_change);
+      await say(changePrompt());
       return true;
     }
     S.fails += 1; save();
@@ -412,26 +492,38 @@
       await say(P.cancelled);
       return false;
     }
-    if (data.field) {
-      const clear = { ward: ['ward', 'panchayat'], landmark: ['landmark', 'landmarkEn'], phone: ['phone'], category: ['category'] };
-      for (const f of clear[data.field]) S.draft[f] = null;
+    const isCert = S.draft.recordType === 'certificate';
+    let field = data.field;
+    if (isCert && field === 'category') field = 'certificateType'; // "the problem / type" means the certificate here
+    if (isCert && (field === 'landmark' || field === 'ward')) field = 'address';
+    if (!isCert && (field === 'certificateType' || field === 'applicantName')) field = null;
+    if (!isCert && field === 'address') field = 'landmark';
+    if (field) {
+      const clear = {
+        ward: ['ward', 'panchayat'], landmark: ['landmark', 'landmarkEn'], phone: ['phone'], category: ['category'],
+        certificateType: ['certificateType'], applicantName: ['applicantName'],
+        address: ['landmark', 'landmarkEn', 'ward', 'panchayat'],
+      };
+      for (const f of clear[field]) S.draft[f] = null;
       S.draft.phonePartial = '';
       S.fails = 0;
-      if (data.field === 'phone') storeSet(PHONE_KEY, '');
-      S.phase = 'fill'; S.field = data.field; save();
+      if (field === 'phone') storeSet(PHONE_KEY, '');
+      S.phase = 'fill'; S.field = field; save();
       renderDraft();
-      await say(P[`ask_${data.field}`]);
+      await say(P[`ask_${field}`]);
       return true;
     }
-    await say(P.what_change);
+    await say(changePrompt());
     return true;
   }
+
+  const changePrompt = () => (S.draft && S.draft.recordType === 'certificate' ? P.what_change_cert : P.what_change);
 
   async function handleStatusPhone(alts) {
     const data = await api('/api/status-by-voice', { alternatives: alts });
     if (data.ticket) {
       storeSet(PHONE_KEY, data.ticket.phone);
-      await announceStatus(data.ticket);
+      if (await announceStatus(data.ticket)) return true;
       finish();
       return false;
     }
@@ -458,11 +550,36 @@
     return true;
   }
 
+  /**
+   * Say a ticket's status. Returns true when the citizen is now asked "is it really fixed?"
+   * (an officer marked it resolved), so the caller keeps listening for the answer.
+   */
   async function announceStatus(t, intro = null) {
     renderTicket(t, Boolean(intro));
     const line = (STATUS_LINE[t.status] || STATUS_LINE.filed)(t);
-    await say(joinParts(...(intro ? [intro] : []), P.your_complaint, spokenId(t.id), ...line));
+    const yours = t.recordType === 'certificate' ? P.your_application : P.your_complaint;
+    await say(joinParts(...(intro ? [intro] : []), yours, spokenId(t.id), ...line));
     fetch(`/api/tickets/${encodeURIComponent(t.id)}/seen`, { method: 'POST' }).catch(() => {});
+    if (t.status === 'resolved' && !t.citizenVerdict) {
+      S.phase = 'verify'; S.verifyId = t.id; S.fails = 0; save();
+      return true;
+    }
+    return false;
+  }
+
+  /** The citizen's answer to "is it really fixed?". No: the ticket is reopened and escalated. */
+  async function handleVerify(alts) {
+    const data = await api(`/api/tickets/${encodeURIComponent(S.verifyId)}/verdict`, { alternatives: alts });
+    if (data.answer === 'UNKNOWN') {
+      S.fails += 1; save();
+      if (S.fails >= 3) { S.fails = 0; finish(); await say(P.give_up); return false; }
+      await say(joinParts(P.yes_or_no, P.verify_ask));
+      return true;
+    }
+    renderTicket(data.ticket);
+    await say(data.answer === 'YES' ? P.verify_thanks : P.verify_reopened);
+    finish();
+    return false;
   }
 
   function finish() { S.phase = 'done'; S.field = null; save(); }
@@ -471,9 +588,10 @@
   function promptForPhase() {
     if (S.phase === 'fill') return P[`ask_${S.field}`];
     if (S.phase === 'confirm') return summaryPrompt(S.draft);
-    if (S.phase === 'change') return P.what_change;
+    if (S.phase === 'change') return changePrompt();
     if (S.phase === 'status_phone') return P.ask_status_phone;
     if (S.phase === 'quiz') return CATEGORY_QUIZ[S.quiz || 0];
+    if (S.phase === 'verify') return P.verify_ask;
     return P.greet;
   }
 
@@ -489,8 +607,9 @@
         // Step 13: the citizen's ticket changed since they last heard about it; say that first.
         const t = pendingUpdate;
         pendingUpdate = null;
-        await announceStatus(t, P.update_intro);
-        return; // tap again to file or ask something else
+        // "Is it really fixed?" waits for the answer; any other update ends here (tap again to file).
+        if (await announceStatus(t, t.recordType === 'certificate' ? P.update_intro_cert : P.update_intro)) await converse();
+        return;
       }
       if (S.phase === 'idle' || S.phase === 'done') {
         const greeted = S.greeted;
@@ -521,6 +640,31 @@
       if (!again) return;
       alts = null;
     }
+  }
+
+  // Typing box for the name and address of a certificate application (shown while they are asked).
+  const TEXT_FIELDS = {
+    applicantName: { ta: 'பெயரை டைப் செய்யுங்கள்', en: 'Or type the name', placeholder: 'Rajesh / ராஜேஷ்' },
+    address: { ta: 'முகவரியை டைப் செய்யுங்கள்', en: 'Or type the address', placeholder: '12, Kovil Street, Unnamalai' },
+    ward: { ta: 'வார்டு எண் அல்லது ஊர் பெயரை டைப் செய்யுங்கள்', en: 'Or type the ward number or village', placeholder: '12 / அருமனை' },
+    landmark: { ta: 'அடையாளத்தை டைப் செய்யுங்கள்', en: 'Or type the landmark', placeholder: 'கோவில் பின்னாடி / behind the temple' },
+  };
+  function syncTextForm() {
+    const f = S.phase === 'fill' && TEXT_FIELDS[S.field];
+    $('text-form').hidden = !f;
+    if (!f) return;
+    $('text-label-ta').textContent = f.ta;
+    $('text-label-en').textContent = f.en;
+    $('text-input').placeholder = f.placeholder;
+  }
+  function onTextTyped(e) {
+    e.preventDefault();
+    const text = $('text-input').value.trim();
+    if (!text || !(S.phase === 'fill' && TEXT_FIELDS[S.field])) return;
+    $('text-input').value = '';
+    $('text-form').hidden = true;
+    typedTurn = true;
+    takeOver([text], text);
   }
 
   // Typed fallback for the phone number (shown after two missed tries).
@@ -595,7 +739,9 @@
       if (!ticket || !unseenUpdate) return;
       pendingUpdate = ticket;
       renderTicket(ticket, true);
-      addLog('agent', { ta: 'உங்கள் புகாரில் புதிய தகவல் உள்ளது. கேட்க மைக்கைத் தொடுங்கள்.', en: 'There is an update on your complaint. Tap the mic to hear it.' });
+      addLog('agent', ticket.recordType === 'certificate'
+        ? { ta: 'உங்கள் விண்ணப்பத்தில் புதிய தகவல் உள்ளது. கேட்க மைக்கைத் தொடுங்கள்.', en: 'There is an update on your application. Tap the mic to hear it.' }
+        : { ta: 'உங்கள் புகாரில் புதிய தகவல் உள்ளது. கேட்க மைக்கைத் தொடுங்கள்.', en: 'There is an update on your complaint. Tap the mic to hear it.' });
     } catch { /* offline: skip */ }
   }
 
@@ -628,7 +774,18 @@
 
   const catLabel = (c) => catalog.categories[c] || { ta: c, en: c };
 
+  const certLabel = (c) => (catalog.certificates || {})[c] || { ta: c || '', en: c || '' };
+
   function summaryPrompt(d) {
+    if (d.recordType === 'certificate') {
+      const cert = certLabel(d.certificateType);
+      const area = areaText(d) || { ta: '', en: '' };
+      const phone = spokenPhone(d.phone || '');
+      return joinParts({
+        ta: `${cert.ta}, ${d.applicantName} பெயரில். முகவரி: ${d.landmark || area.ta}. மொபைல்: ${phone.ta}.`,
+        en: `${cert.en} in the name of ${d.applicantName}. Address: ${d.landmark || area.en}. Mobile: ${phone.en}.`,
+      }, P.confirm_ask_cert);
+    }
     const cat = catLabel(d.category);
     const area = areaText(d) || { ta: '', en: '' };
     const dur = durationText(d.durationDays);
@@ -649,7 +806,16 @@
     const d = S.draft || {};
     const area = areaText(d);
     const dur = durationText(d.durationDays);
-    setChip('category', d.category ? `${catLabel(d.category).ta} · ${catLabel(d.category).en}` : null);
+    const isCert = d.recordType === 'certificate';
+    const typeText = isCert
+      ? (d.certificateType ? `${certLabel(d.certificateType).ta} · ${certLabel(d.certificateType).en}` : 'சான்றிதழ் · Certificate')
+      : d.category && `${catLabel(d.category).ta} · ${catLabel(d.category).en}`;
+    setChip('category', typeText || null);
+    document.querySelector('.chip[data-field="category"] .chip-label').textContent = isCert ? 'Certificate' : 'Problem';
+    document.querySelector('.chip[data-field="name"]').hidden = !isCert;
+    setChip('name', d.applicantName || null);
+    document.querySelector('.chip[data-field="landmark"] .chip-label').textContent = isCert ? 'Address' : 'Landmark';
+    document.querySelector('.chip[data-field="duration"]').hidden = isCert;
     setChip('ward', area ? area.en : null);
     setChip('landmark', d.landmark || null);
     setChip('duration', dur ? dur.en : null);
@@ -659,7 +825,16 @@
     const show = S.phase === 'confirm' || S.phase === 'change';
     $('summary-card').hidden = !show;
     $('confirm-actions').hidden = S.phase !== 'confirm';
-    if (show) {
+    if (show && isCert) {
+      fillDetails($('summary-details'), [
+        ['Certificate', typeText],
+        ['Name', d.applicantName],
+        ['Address', d.landmark],
+        ['Area', area && area.en],
+        ['Phone', d.phone],
+        ['Said', d.description],
+      ]);
+    } else if (show) {
       fillDetails($('summary-details'), [
         ['Problem', d.category && `${catLabel(d.category).ta} · ${catLabel(d.category).en}`],
         ['Area', area && area.en],
@@ -672,21 +847,130 @@
     }
   }
 
+  const sentText = (t) => (t.sentAt
+    ? `${t.sentViaLabel ? t.sentViaLabel.en : 'Sent'} · ${new Date(t.sentAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`
+    : 'Not yet. Officials forward it and you will hear when they do.');
+
   function renderTicket(t, isUpdate = false) {
     $('ticket-card').hidden = false;
     $('ticket-card').classList.toggle('update-card', isUpdate);
-    $('ticket-label-ta').textContent = isUpdate ? 'உங்கள் புகாரில் புதிய தகவல்' : 'உங்கள் டிக்கெட்';
-    $('ticket-label-en').textContent = isUpdate ? 'Update on your complaint' : 'Your ticket';
+    const isCert = t.recordType === 'certificate';
+    $('ticket-label-ta').textContent = isUpdate
+      ? (isCert ? 'உங்கள் விண்ணப்பத்தில் புதிய தகவல்' : 'உங்கள் புகாரில் புதிய தகவல்')
+      : (isCert ? 'உங்கள் விண்ணப்ப எண்' : 'உங்கள் டிக்கெட்');
+    $('ticket-label-en').textContent = isUpdate
+      ? (isCert ? 'Update on your application' : 'Update on your complaint')
+      : (isCert ? 'Your application number' : 'Your ticket');
     $('ticket-id').textContent = t.id;
     const area = areaText(t);
-    fillDetails($('ticket-details'), [
+    const due = new Date(t.deadline).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+    fillDetails($('ticket-details'), isCert ? [
+      ['Status', `${t.statusLabel.ta} · ${t.statusLabel.en}`],
+      ['Certificate', t.certificateLabel && `${t.certificateLabel.ta} · ${t.certificateLabel.en}`],
+      ['Name', t.applicantNameEn && t.applicantNameEn !== t.applicantName ? `${t.applicantName} (${t.applicantNameEn})` : t.applicantName],
+      ['Address', t.landmark],
+      ['Office', t.department.en],
+      ['Sent', t.sentAt && sentText(t)],
+      ['Office ref. no.', t.officialRef],
+      ['Area', area && area.en],
+      ['ID check', `${t.kycLabel.en}${t.idRef ? ` (${t.idRef})` : ''}`],
+      ['Expected by', due],
+    ] : [
       ['Status', `${t.statusLabel.ta} · ${t.statusLabel.en}`],
       ['Problem', `${t.categoryLabel.ta} · ${t.categoryLabel.en}`],
       ['Department', t.department.en],
+      ['Sent', sentText(t)],
+      ['Dept. complaint no.', t.officialRef],
       ['Area', area && area.en],
       ['Landmark', t.landmark],
-      ['Action due', new Date(t.deadline).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })],
+      ['Action due', due],
     ]);
+    renderOffice(t);
+    shownTicket = t;
+    $('verify-actions').hidden = !(t.status === 'resolved' && !t.citizenVerdict);
+    $('id-check').hidden = !isCert;
+    if (!isCert) $('id-result').hidden = true;
+  }
+
+  // ------------------------------------------------------------ petition, department contacts, ID check
+
+  /** Bring the ticket card (number, application button) into view; the log scrolls itself while speaking. */
+  function showTicketCard() { $('ticket-card').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+
+  let shownTicket = null;
+
+  /** Printable petition link plus the department's email and portal (when known). */
+  function renderOffice(t) {
+    const box = $('ticket-links');
+    box.replaceChildren();
+    const link = (href, text, external) => {
+      const a = document.createElement('a');
+      a.href = href;
+      a.className = 'btn small';
+      a.textContent = text;
+      if (external) { a.target = '_blank'; a.rel = 'noopener'; }
+      return a;
+    };
+    const doc = link(`/petition.html?id=${encodeURIComponent(t.id)}`,
+      t.recordType === 'certificate' ? 'விண்ணப்பத்தைப் பார் / அச்சிடு · View & print application' : 'மனுவைப் பார் / அச்சிடு · View & print petition', true);
+    doc.className = 'btn doc-btn';
+    box.append(doc);
+    const o = t.office || {};
+    if (o.email) box.append(link(`/petition.html?id=${encodeURIComponent(t.id)}#email`, `Email ${o.shortName}`, true));
+    if (o.portalUrl) box.append(link(o.portalUrl, 'Official portal', true));
+    const note = document.createElement('p');
+    note.className = 'caption office-note';
+    note.textContent = o.email || o.portalUrl
+      ? `${o.name}${o.email ? ` · ${o.email}` : ''}${o.portalUrl ? ` · ${o.portalUrl}` : ''}${o.verified ? '' : ' (contact details not yet verified)'}`
+      : `${o.name || t.department.en}: no official email on file yet. Print the petition and hand it in.`;
+    box.append(note);
+  }
+
+  // Tesseract.js is loaded only when the citizen picks an ID photo, so the app starts without it.
+  const TESSERACT_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+  let tesseractLoading = null;
+  function loadTesseract() {
+    if (window.Tesseract) return Promise.resolve();
+    tesseractLoading ||= new Promise((resolve, reject) => {
+      const el = document.createElement('script');
+      el.src = TESSERACT_URL;
+      el.crossOrigin = 'anonymous';
+      el.onload = resolve;
+      el.onerror = () => { tesseractLoading = null; reject(new Error('could not load the ID reader (it needs internet)')); };
+      document.head.append(el);
+    });
+    return tesseractLoading;
+  }
+
+  async function onIdPicked(e) {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file || !shownTicket) return;
+    const out = $('id-result');
+    out.hidden = false;
+    out.className = 'note';
+    out.textContent = 'Reading the ID card on this device… (the first time takes about 20 seconds)';
+    try {
+      await loadTesseract();
+      const worker = await window.Tesseract.createWorker('eng');
+      const { data: { text } } = await worker.recognize(file);
+      await worker.terminate();
+      const res = await fetch(`/api/tickets/${encodeURIComponent(shownTicket.id)}/id-check`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ocrText: text }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      const { report, ticket } = data;
+      const word = (v) => (v === null ? 'not checked (no address was spoken)' : v ? 'matches' : 'does not match');
+      renderTicket(ticket);
+      out.hidden = false;
+      out.className = report.kycStatus === 'matched' ? 'note' : 'banner';
+      out.textContent = `${ticket.kycLabel.en}. Name ${word(report.nameMatch)}; address ${word(report.addressMatch)}.`
+        + `${report.idRef ? ` ID ${report.idRef}.` : ''} This is a quick check: the officer still verifies the original card.`;
+    } catch (err) {
+      out.className = 'banner';
+      out.textContent = `ID check failed: ${err.message || err}. You can still take the card to the e-Sevai centre.`;
+    }
   }
 
   function fillDetails(dl, rows) {
@@ -747,6 +1031,8 @@
     S = fresh(S.greeted); save();
     $('log').replaceChildren();
     $('ticket-card').hidden = true;
+    $('id-result').hidden = true;
+    $('text-form').hidden = true;
     $('interim').textContent = '';
     hidePhoneForm();
     hideBanner();
@@ -762,8 +1048,20 @@
     $('mic-btn').addEventListener('click', onMic);
     $('restart-btn').addEventListener('click', restart);
     $('phone-form').addEventListener('submit', onPhoneTyped);
+    $('text-form').addEventListener('submit', onTextTyped);
     $('sample-btn').addEventListener('click', onSample);
     $('yes-btn').addEventListener('click', () => { if (S.phase === 'confirm') takeOver(['aama'], 'ஆமா · Yes'); });
+    // "Is it really fixed?" by tap, for a ticket an officer marked resolved.
+    const verifyTap = (word, shown) => () => {
+      if (!shownTicket || shownTicket.status !== 'resolved') return;
+      pendingUpdate = null;
+      S.phase = 'verify'; S.verifyId = shownTicket.id; S.fails = 0; save();
+      $('verify-actions').hidden = true;
+      takeOver([word], shown);
+    };
+    $('fixed-btn').addEventListener('click', verifyTap('aama', 'ஆமா, சரியாகிவிட்டது · Yes, fixed'));
+    $('not-fixed-btn').addEventListener('click', verifyTap('illai', 'இல்லை, இன்னும் இல்லை · No, not fixed'));
+    $('id-input').addEventListener('change', onIdPicked);
     $('no-btn').addEventListener('click', () => { if (S.phase === 'confirm') takeOver(['illai'], 'இல்லை · No'); });
 
     if (!SR) showBanner(BANNERS.unsupported);
@@ -789,6 +1087,7 @@
       addLog('agent', { ta: 'தொடர மைக்கைத் தொடுங்கள்.', en: 'Tap the mic to continue where you left off.' });
     }
     renderDraft();
+    syncTextForm();
   }
 
   init();

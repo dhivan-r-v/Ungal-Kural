@@ -30,7 +30,7 @@ end. Rename the files after recording (Sound Recorder saves `.m4a`, which is fin
 | `confirm_unclear` | பதிவு செய்ய "ஆமா" அல்லது "சரி" சொல்லுங்கள். மாற்ற "இல்லை" சொல்லுங்கள். அல்லது கீழே உள்ள பட்டனைத் தொடுங்கள். | Say "yes" or "okay" to file it, or "no" to change it. You can also tap a button below. |
 | `what_change` | சரி. எதை மாற்ற வேண்டும்? பிரச்சனை, இடம், அடையாளம், அல்லது மொபைல் எண்? | Okay. What should I change? The problem, the area, the landmark, or the mobile number? |
 | `cancelled` | சரி, இந்தப் புகாரை ரத்து செய்துவிட்டேன். மீண்டும் சொல்ல மைக்கைத் தொடுங்கள். | Okay, I've cancelled this complaint. Tap the mic to start again. |
-| `filed` | உங்கள் புகார் பதிவு செய்யப்பட்டது. டிக்கெட் எண்: | Your complaint is filed. Ticket number: |
+| `filed` | உங்கள் புகார் பதிவு செய்யப்பட்டது. டிக்கெட் எண்: | Your complaint is registered. Ticket number: |
 | `again` | மீண்டும்: | Again: |
 | `saved` | நான் இதைச் சேமித்துவிட்டேன். நீங்கள் எழுதி வைக்க வேண்டாம். | I've saved it. You don't need to write it down. |
 | `not_heard` | மன்னிக்கவும், சரியாகக் கேட்கவில்லை. மீண்டும் சொல்லுங்கள். | Sorry, I couldn't hear clearly. Please say it again. |
@@ -46,6 +46,21 @@ end. Rename the files after recording (Sound Recorder saves `.m4a`, which is fin
 | `quiz_roads` | ரோடு பிரச்சனையா? ஆமா அல்லது இல்லை? | Is it a road problem? |
 | `quiz_pension` | பென்ஷன் பிரச்சனையா? ஆமா அல்லது இல்லை? | Is it a pension problem? |
 
+## Certificate applications
+
+| File | Say (Tamil) | Meaning |
+|---|---|---|
+| `cert_intro` | சரி, உங்கள் சான்றிதழ் விண்ணப்பத்தைப் பதிவு செய்கிறேன். | Okay, I'll register your certificate application. |
+| `ask_certificatetype` | எந்தச் சான்றிதழ்? சாதி, இருப்பிட, வருமான, அல்லது பிறப்புச் சான்றிதழ்? | Which certificate? Community, nativity, income, or birth? |
+| `ask_applicantname` | யாருடைய பெயரில் சான்றிதழ் வேண்டும்? பெயரைச் சொல்லுங்கள், அல்லது கீழே டைப் செய்யுங்கள். | Whose name should the certificate be in? Say the name, or type it below. |
+| `ask_address` | உங்கள் முகவரியைச் சொல்லுங்கள். வீட்டு எண், தெரு, ஊர் அல்லது வார்டு. | Tell me your address: house number, street, and village or ward. |
+| `confirm_ask_cert` | விண்ணப்பத்தைப் பதிவு செய்யட்டுமா? ஆமா அல்லது இல்லை சொல்லுங்கள். | Shall I register the application? Say yes or no. |
+| `filed_cert` | உங்கள் விண்ணப்பம் பதிவு செய்யப்பட்டது. குறிப்பு எண்: | Your application is registered. Reference number: |
+| `cert_next` | இந்த எண், ஆதார் மற்றும் ரேஷன் கார்டுடன் இ-சேவை மையத்துக்குச் செல்லுங்கள். விண்ணப்பத்தை இந்தத் திரையிலிருந்து அச்சிடலாம். | Take this number, your Aadhaar and ration card to the e-Sevai centre. You can print the application from this screen. |
+| `your_application` | உங்கள் விண்ணப்பம் | Your application (followed by the number) |
+| `update_intro_cert` | உங்கள் விண்ணப்பத்தில் புதிய தகவல் உள்ளது. | There is an update on your application. |
+| `what_change_cert` | சரி. எதை மாற்ற வேண்டும்? சான்றிதழ் வகை, பெயர், முகவரி, அல்லது மொபைல் எண்? | What should I change? The certificate, the name, the address, or the mobile number? |
+
 ## Status updates
 
 | File | Say (Tamil) | Meaning |
@@ -54,9 +69,16 @@ end. Rename the files after recording (Sound Recorder saves `.m4a`, which is fin
 | `status_none` | இந்த எண்ணில் எந்தப் புகாரும் கிடைக்கவில்லை. | I couldn't find any complaint for this number. |
 | `update_intro` | உங்கள் புகாரில் புதிய தகவல் உள்ளது. | There is an update on your complaint. |
 | `your_complaint` | உங்கள் புகார் | Your complaint (followed by the ticket number) |
-| `status_filed` | உரிய துறைக்கு அனுப்பப்பட்டுள்ளது: | It has reached the department: (the department name follows) |
+| `status_filed` | உங்கள் குரலில் பதிவாகியுள்ளது. இன்னும் துறைக்கு அனுப்பப்படவில்லை. அனுப்பியதும் சொல்வேன். துறை: | It is registered with Ungal Kural but not sent yet. I will tell you when it is sent. Department: (the department name follows) |
+| `status_sent` | துறைக்கு அனுப்பப்பட்டுள்ளது: | It has been sent to the department: (the department, how it was sent and their complaint number follow) |
 | `status_in_progress` | ஒரு அதிகாரி இதில் வேலை செய்துகொண்டிருக்கிறார். | An officer is working on it. |
-| `status_resolved` | சரி செய்யப்பட்டதாக அதிகாரி சொல்கிறார். இன்னும் சரியாகவில்லை என்றால், மீண்டும் புகார் சொல்லுங்கள். | The officer has marked it fixed. If it is not really fixed, tell me again. |
+| `status_resolved` | சரி செய்துவிட்டதாக அதிகாரி சொல்கிறார். | The officer says it is fixed. (followed by `verify_ask`) |
+| `verify_ask` | உண்மையிலேயே சரியாகிவிட்டதா? ஆமா அல்லது இல்லை சொல்லுங்கள். | Is it really fixed? Say yes or no. |
+| `verify_thanks` | நன்றி. புகார் முடிந்தது என்று பதிவு செய்தேன். | Thank you. I have closed the complaint. |
+| `verify_reopened` | சரி. புகாரை மீண்டும் திறந்து மேல் அதிகாரிக்கு அனுப்பினேன். மூன்று நாட்களுக்குள் நடவடிக்கை எடுக்க வேண்டும். | Okay. I reopened the complaint and sent it to a senior officer, with action due in 3 days. |
+| `status_closed` | சரியாகிவிட்டது என்று நீங்கள் உறுதி செய்தீர்கள். புகார் முடிந்தது. | You confirmed it is fixed. The complaint is closed. |
+| `status_reopened` | இன்னும் சரியாகவில்லை என்று சொன்னீர்கள். புகார் மீண்டும் திறக்கப்பட்டு மேல் அதிகாரிக்கு அனுப்பப்பட்டது. | You said it is not fixed, so it was reopened and sent to a senior officer. (the new deadline follows) |
+| `status_redirected` | சரியான துறைக்கு மாற்றப்பட்டுள்ளது: | It has been moved to the right department: (the department name follows) |
 | `status_escalated` | காலக்கெடுவுக்குள் சரி செய்யப்படாததால், மேல் அதிகாரிக்கு அனுப்பப்பட்டுள்ளது. | It missed its deadline, so it has been sent to a senior officer. |
 
 ## Ticket numbers (joined to read any ticket, e.g. UKL-4821)

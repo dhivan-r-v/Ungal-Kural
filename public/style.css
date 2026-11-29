@@ -179,7 +179,9 @@ a.badge { text-decoration: none; color: var(--text); }
 .s-filed { color: var(--muted); }
 .s-in_progress { color: var(--accent); border-color: var(--accent); }
 .s-resolved { color: var(--ok); border-color: var(--ok); }
-.s-escalated { color: var(--warn); border-color: var(--warn); }
+.s-escalated, .s-reopened { color: var(--warn); border-color: var(--warn); }
+.s-sent { color: var(--accent); }
+.s-closed { color: var(--ok); border-color: var(--ok); background: var(--surface); }
 .urgent, .overdue { color: var(--warn); font-weight: 600; font-size: 0.8rem; }
 .row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .table-wrap .note { margin: 12px; }
@@ -199,3 +201,65 @@ a.badge { text-decoration: none; color: var(--text); }
   font: inherit; background: none; border: none; color: var(--muted);
   text-decoration: underline; cursor: pointer; padding: 6px;
 }
+
+/* Petition links and ID check on the ticket card */
+.ticket-links { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 14px; }
+.ticket-links .btn.small { text-decoration: none; }
+.office-note { flex-basis: 100%; margin: 4px 0 0; overflow-wrap: anywhere; }
+.id-check { margin-top: 14px; display: grid; gap: 6px; justify-items: center; }
+.id-check label.btn { cursor: pointer; }
+.id-check .caption { margin: 0; }
+#id-result { margin-top: 12px; text-align: left; }
+
+/* Dashboard: redirect controls and record details */
+.row-actions select { font-size: 0.8rem; padding: 4px 6px; }
+.row-actions a.btn.small { text-decoration: none; }
+.redirect-note { color: var(--accent); font-size: 0.8rem; }
+.kind { display: inline-block !important; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--accent); }
+.s-redirected { color: var(--accent); border-color: var(--accent); border-style: dashed; }
+
+/* Petition page */
+.petition-layout { max-width: 52rem; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; }
+.toolbar a.btn { text-decoration: none; }
+.letter {
+  background: #fff; color: #111; border: 1px solid var(--line); border-radius: 4px; padding: 40px;
+  font-family: "Times New Roman", "Noto Serif Tamil", "Latha", serif; line-height: 1.6;
+}
+.letter-head { text-align: center; border-bottom: 2px solid #111; padding-bottom: 10px; margin-bottom: 18px; }
+.letter-head h1 { margin: 0; font-size: 1.35rem; text-transform: uppercase; letter-spacing: 0.04em; }
+.letter-head p { margin: 4px 0 0; }
+.letter .caption { color: #555; }
+.meta-table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.92rem; }
+.meta-table th, .meta-table td { border: 1px solid #444; padding: 6px 8px; text-align: left; vertical-align: top; }
+.meta-table th { background: #f3f1ec; font-weight: 600; white-space: nowrap; }
+.letter q { font-style: italic; }
+.signatures { display: flex; justify-content: space-between; gap: 24px; margin-top: 48px; }
+@media (max-width: 560px) {
+  .letter { padding: 20px; }
+  .meta-table, .meta-table tbody, .meta-table tr { display: block; }
+  .meta-table th, .meta-table td { display: inline-block; width: 50%; }
+  .signatures { flex-direction: column; }
+}
+@media print {
+  .no-print, .top { display: none !important; }
+  body.petition-page { background: #fff; }
+  .petition-layout { max-width: none; padding: 0; }
+  .letter { border: none; padding: 0; }
+  .meta-table th { background: none; }
+}
+
+.ticket-links .doc-btn { flex-basis: 100%; text-decoration: none; text-align: center; font-size: 1rem; padding: 12px 16px; }
+.letter[lang="ta"] { line-height: 1.8; }
+.lang-toggle { margin-left: auto; display: flex; gap: 4px; }
+.lang-toggle .btn[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.spelling-note { font-size: 0.85rem; }
+
+/* Dashboard: sent-to-department notes and the accountability panel */
+.sent-note { display: block; }
+.sent-note.not-sent { color: var(--warn); }
+.accountability { margin: 1rem 0; }
+.accountability h2 { font-size: 1.05rem; margin: 0 0 .25rem; }
+.accountability table.acct { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.accountability th, .accountability td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid var(--line); }
+.accountability td.warn { color: var(--warn); font-weight: 600; }

@@ -31,7 +31,20 @@ db.exec(`
     deadline                INTEGER NOT NULL,
     escalation_level        INTEGER NOT NULL DEFAULT 0,
     last_update_at          INTEGER NOT NULL,
-    last_seen_by_citizen_at INTEGER NOT NULL
+    last_seen_by_citizen_at INTEGER NOT NULL,
+    record_type             TEXT NOT NULL DEFAULT 'complaint',
+    applicant_name          TEXT,
+    certificate_type        TEXT,
+    kyc_status              TEXT NOT NULL DEFAULT 'not_required',
+    id_ref                  TEXT,
+    redirect_note           TEXT,
+    sent_via                TEXT,
+    sent_at                 INTEGER,
+    official_ref            TEXT,
+    resolved_at             INTEGER,
+    citizen_verdict         TEXT,
+    verdict_at              INTEGER,
+    reopen_count            INTEGER NOT NULL DEFAULT 0
   );
 
   CREATE INDEX IF NOT EXISTS idx_tickets_phone ON tickets (phone, created_at);
@@ -41,6 +54,27 @@ db.exec(`
     value TEXT NOT NULL
   );
 `);
+
+// Databases created before certificates and redirects existed: add the new columns.
+const NEW_COLUMNS = {
+  record_type: "TEXT NOT NULL DEFAULT 'complaint'",
+  applicant_name: 'TEXT',
+  certificate_type: 'TEXT',
+  kyc_status: "TEXT NOT NULL DEFAULT 'not_required'",
+  id_ref: 'TEXT',
+  redirect_note: 'TEXT',
+  sent_via: 'TEXT',
+  sent_at: 'INTEGER',
+  official_ref: 'TEXT',
+  resolved_at: 'INTEGER',
+  citizen_verdict: 'TEXT',
+  verdict_at: 'INTEGER',
+  reopen_count: 'INTEGER NOT NULL DEFAULT 0',
+};
+const haveColumns = new Set(db.prepare('PRAGMA table_info(tickets)').all().map((c) => c.name));
+for (const [name, type] of Object.entries(NEW_COLUMNS)) {
+  if (!haveColumns.has(name)) db.exec(`ALTER TABLE tickets ADD COLUMN ${name} ${type}`);
+}
 
 // Four open water complaints in Ward 12, so a live complaint becomes the 5th and
 // triggers the cluster alert, plus two from other wards to fill the dashboard.
@@ -62,8 +96,8 @@ const SEED = [
 const insertTicket = db.prepare(`
   INSERT INTO tickets (id, category, department, description, ward, panchayat, landmark, landmark_en,
     duration_days, urgency, phone, language, status, created_at, deadline, escalation_level,
-    last_update_at, last_seen_by_citizen_at)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+    last_update_at, last_seen_by_citizen_at, record_type, applicant_name, certificate_type, kyc_status)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)
 `);
 
 /** Seed demo tickets on first start only (when the table is empty). Safe to call repeatedly. */
@@ -77,7 +111,7 @@ function seedIfEmpty(now) {
       const deadline = created + deadlineDays(s.category, 'normal') * DAY_MS;
       insertTicket.run(s.id, s.category, CATEGORIES[s.category].dept.en, s.description, s.ward, null,
         s.landmark, s.landmarkEn, s.durationDays, 'normal', s.phone, s.language, s.status,
-        created, deadline, created, created);
+        created, deadline, created, created, 'complaint', null, null, 'not_required');
     }
     db.exec('COMMIT');
   } catch (err) {

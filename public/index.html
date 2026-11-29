@@ -40,6 +40,13 @@
       </p>
       <p id="interim" class="interim" aria-live="polite"></p>
       <button id="sample-btn" type="button" class="btn ghost sample-btn"><span lang="ta">மாதிரி புகார்</span> <span class="caption" lang="en">Try a sample complaint</span></button>
+      <form id="text-form" class="phone-form" hidden>
+        <label for="text-input"><span id="text-label-ta" lang="ta">பெயரை டைப் செய்யுங்கள்</span> <span id="text-label-en" class="caption" lang="en">Or type the name</span></label>
+        <div class="phone-row">
+          <input id="text-input" type="text" autocomplete="off" maxlength="120">
+          <button type="submit">OK</button>
+        </div>
+      </form>
       <form id="phone-form" class="phone-form" hidden>
         <label for="phone-input"><span lang="ta">எண்ணை டைப் செய்யுங்கள்</span> <span class="caption" lang="en">Or type the number</span></label>
         <div class="phone-row">
@@ -51,6 +58,7 @@
 
     <section class="chips" aria-label="Details heard so far">
       <div class="chip" data-field="category"><span class="chip-label" lang="en">Problem</span><span class="chip-value">—</span></div>
+      <div class="chip" data-field="name" hidden><span class="chip-label" lang="en">Name</span><span class="chip-value">—</span></div>
       <div class="chip" data-field="ward"><span class="chip-label" lang="en">Area</span><span class="chip-value">—</span></div>
       <div class="chip" data-field="landmark"><span class="chip-label" lang="en">Landmark</span><span class="chip-value">—</span></div>
       <div class="chip" data-field="duration"><span class="chip-label" lang="en">Since</span><span class="chip-value">—</span></div>
@@ -62,6 +70,19 @@
       <p class="ticket-label"><span id="ticket-label-ta" lang="ta">உங்கள் டிக்கெட்</span> <span id="ticket-label-en" class="caption" lang="en">Your ticket</span></p>
       <p id="ticket-id" class="ticket-id"></p>
       <dl id="ticket-details" class="details"></dl>
+      <div id="verify-actions" class="confirm-actions" hidden>
+        <button type="button" id="fixed-btn" class="yes"><span lang="ta">ஆமா, சரியாகிவிட்டது</span> <span class="caption" lang="en">Yes, it's fixed</span></button>
+        <button type="button" id="not-fixed-btn" class="no"><span lang="ta">இல்லை, இன்னும் இல்லை</span> <span class="caption" lang="en">No, still not fixed</span></button>
+      </div>
+      <div id="ticket-links" class="ticket-links"></div>
+      <div id="id-check" class="id-check" hidden>
+        <label for="id-input" class="btn ghost">
+          <span lang="ta">அடையாள அட்டையைச் சரிபார்</span> <span class="caption" lang="en">Check my ID card (optional)</span>
+        </label>
+        <input id="id-input" class="visually-hidden" type="file" accept="image/*" capture="environment">
+        <p class="caption" lang="en">Take a photo of your Aadhaar or voter ID. It is read on this device; only a masked ID number is saved.</p>
+      </div>
+      <p id="id-result" class="note" role="status" hidden></p>
     </section>
 
     <section id="summary-card" class="summary" hidden>

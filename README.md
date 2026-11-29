@@ -6,15 +6,40 @@ A citizen taps one button and describes the problem the way they would tell a ne
 *"எங்க தெருவுல மூணு வாரமா தண்ணி வரல, கோவில் பின்னாடி, வார்டு 12"*. Ungal Kural:
 
 1. picks out the problem, ward or panchayat, landmark, how long it has been going on and the mobile number,
-2. asks only for what is missing, one question at a time,
+2. asks only for what is missing, one question at a time, and takes spoken corrections of earlier answers ("உண்ணாமலை கடை, அது ஒரு வார்த்தை" joins a place name the recogniser split),
 3. reads the complaint back and files it after a spoken "ஆமா" / "file pannu" / "yes",
 4. speaks the ticket number twice, digit by digit (for example **UKL-4821**), and remembers it so the citizen doesn't have to,
 5. answers *"என் புகார் என்ன ஆச்சு?"* ("what happened to my complaint?") with a spoken status,
-6. escalates a ticket to a senior officer when its deadline passes, and tells the citizen the next time they open the app.
+6. escalates a ticket to a senior officer when its deadline passes, and tells the citizen the next time they open the app,
+7. when an officer marks the ticket resolved, asks the citizen *"உண்மையிலேயே சரியாகிவிட்டதா?"* ("is it really fixed?").
+   Only the citizen's "yes" closes it; "no" reopens it and escalates it one level.
 
-Officials get a dashboard at `/dashboard.html`. It lists tickets by area, problem and status, raises
+**Honest about delivery.** A new ticket is *registered with Ungal Kural*, not yet with the department, and the app says so.
+Officials forward it through a channel the department already accepts (email, helpline, official portal or in person),
+record how on the dashboard, and add the department's own complaint number. The citizen then hears
+"sent to TNPDCL by helpline call, their complaint number is …". Ungal Kural does not log in to government websites or
+fill their forms automatically: those portals use OTPs and CAPTCHAs, have no public APIs, and filing for someone without
+an agreement with the department isn't appropriate. A direct connection needs a partnership with the department.
+
+It also takes **certificate applications** by voice (community, nativity, income, birth): *"எனக்கு
+வருமானச் சான்றிதழ் வேண்டும், என் பெயர் முருகன்"*. It asks for the name (spelled-out letters such as "R A J" become *Raj*; the name can also be typed), the full address and the mobile number,
+registers the application with Revenue / e-Sevai (birth certificates go to the local body registrar),
+and offers an optional **ID check**: the citizen photographs their Aadhaar or voter ID, the text is read
+in the browser, and the server compares it with the spoken name and address. Names are compared by
+sound, so a name spoken in Tamil matches the English spelling on the card. Only a masked ID number is
+stored. This is a quick check to help the officer, not KYC.
+
+Every ticket has a **printable petition or application** (`/petition.html?id=UKL-1234`), in Tamil or English. It is laid out as a formal
+letter to the right officer (applications include the English spelling of the name and address, made from speech for the citizen to check, and a list of documents to bring), with **Print / Save as PDF**, a pre-filled **email** to the department
+and a link to its **portal**.
+
+Officials get a dashboard at `/dashboard.html`. It lists tickets by area, problem and status, shows which open tickets
+have not been sent to the department yet, has an **accountability panel** (per department: marked fixed, confirmed by
+citizens, "not fixed" answers, waiting for the citizen, and the confirmed rate), raises
 an alert when five or more open complaints about the same problem come from one area, and has a
-demo clock ("Skip 7 days") so you can see escalation happen.
+demo clock ("Skip 7 days") so you can see escalation happen. Officials can **move a ticket to the right
+department** or **fix its ward**. The ticket becomes "Redirected", gets a new deadline, keeps a routing
+history, and the citizen hears about it the next time they open the app.
 
 It works with **no API keys**. A rule-based extractor written for Tamil, Tanglish and English handles
 everything. An optional AI mode (Claude) can be switched on with one environment variable.
@@ -79,6 +104,12 @@ POST /api/confirm ────────────────────�
 ```
 
 * **Half-duplex.** The app never listens while it is speaking, so it doesn't hear itself.
+* **Place names.** Chrome's recogniser has no custom vocabulary, so a village it doesn't know becomes the
+  nearest common word ("அருமனை" is heard as "அரண்மனை", palace). Ungal Kural compares every heard place name, from all three
+  recognition guesses, by sound with a list of known places (`server/places.csv`) and uses the closest one when it is close
+  enough. Unknown places are kept as heard. The name is read back ("அருமனை பஞ்சாயத்து என்று எழுதினேன்"), and the citizen can say
+  "தப்பு, …" or type it. The repo ships a short starter list; add the official list of village and town panchayats with
+  `node scripts/import-places.js <file.csv>` (for example a Local Government Directory export with Tamil names), then rebuild.
 * **Phone numbers** can be said in Tamil, Tanglish or English ("ninety eight", "தொண்ணூத்தி எட்டு", "double five"), split across several turns, or typed on a keypad that appears after two misses.
 * **Categories and deadlines** (Tamil Nadu): water 3 days, drainage 3, streetlight/electricity 2, garbage 2, roads 7, pension 7, other 7. Urgent complaints get half the time. A missed deadline escalates the ticket one level and adds 3 days.
 * **AI mode (optional).** Copy `.env.example` to `.env` and set `LLM_API_KEY`. The badge changes from "Rules mode" to "AI mode". On any error, timeout or refusal, the app quietly falls back to the rules.
@@ -91,12 +122,21 @@ POST /api/confirm ────────────────────�
 npm test
 ```
 
-**Starter score: 75 / 75 tests passing**
-* 67 extractor tests: Tamil, Tanglish and English complaints; 9 ways of saying a phone number;
+**Score: 137 / 137 tests passing**
+* 70 extractor tests: Tamil, Tanglish and English complaints; place names split in two by the recogniser and fixed by voice ("அது ஒரு வார்த்தை"); 9 ways of saying a phone number;
   numbers split across turns; wrong-start and too-long numbers; Tamil numerals; 18 ways of saying yes
   ("ஆமா", "file pannu", "sari file pannu", "எஸ்"…) and 12 ways of saying no.
-* 8 AI-mode tests with a fake network: success, HTTP error, refusal, truncated reply, network failure,
-  timeout, no key, and AI fields overriding the rules.
+* 9 AI-mode tests with a fake network: success, HTTP error, refusal, truncated reply, network failure,
+  timeout, no key, AI fields overriding the rules, and a correction of an earlier answer.
+* 33 certificate, name and ID-check tests (including a real user session: a spelled-out name, the address step and "ரிஜிஸ்டர்" as yes): requests in Tamil, Tanglish and English; ordinary complaints
+  ("1st street", "pension") never mistaken for certificates; names; Tamil-script names and villages
+  matched to English ID cards; Aadhaar and voter ID masking.
+* 8 place-name tests: a misheard village ("அரண்மனை" for அருமனை) matched by sound, the best of three guesses, unknown places
+  kept as heard, typed names never swapped, and "தப்பு, அருமனை" as a correction.
+* 8 lifecycle tests: registered is not sent, marking sent with the department's number, officials can't close
+  tickets themselves, the citizen confirming or reopening a fix, and the accountability numbers.
+* 9 ticket tests on an in-memory database: certificates kept out of cluster alerts, redirects (new
+  department, fixed ward, audit history, escalation still works), and the redirect rules.
 
 ---
 
@@ -112,6 +152,8 @@ npm test
 | **Firefox / Safari: no mic button works** | Those browsers don't support the Web Speech API. Use Chrome or Edge. |
 | **`docker: command not found` / cannot connect to the Docker daemon** | Start Docker Desktop and wait until it says "Engine running". |
 | **Port 3000 is already in use** | Stop the other app, or change the left side of `ports` in `docker-compose.yml` (for example `"3100:3000"`) and open `http://localhost:3100`. |
+| **ID check: "could not load the ID reader"** | The OCR library (Tesseract.js) loads from a CDN the first time you use it, so it needs internet. The rest of the app does not depend on it. |
+| **The petition's email button is missing** | No official email is on file for that department yet. Print the petition instead. The department contacts in `server/departments.js` came from the feature spec and are marked unverified. Check them before a real pilot. |
 | **I want a clean demo again** | Dashboard → **Reset demo**. It restores the sample tickets and sets the demo clock back to today. |
 
 ---
@@ -120,10 +162,14 @@ npm test
 
 ```
 server/   index.js (API routes) · extract.js (rule-based extractor) · llm.js (optional AI mode)
-          tickets.js · catalog.js (categories, departments, deadlines) · clock.js (demo clock) · db.js
-public/   index.html + citizen.js (voice screen) · dashboard.html + dashboard.js · style.css
+          places.js + places.csv (known place names, matched by sound)
+          tickets.js · catalog.js (categories, certificates, deadlines) · departments.js (officers,
+          emails, portals) · idcheck.js (ID card vs spoken details) · clock.js (demo clock) · db.js
+public/   index.html + citizen.js (voice screen) · dashboard.html + dashboard.js
+          petition.html + petition.js (printable petition) · style.css
           audio/ (optional recorded Tamil clips, see audio/README.md)
-test/     extract.test.js · llm.test.js
+scripts/  import-places.js (add an official list of panchayats to places.csv)
+test/     extract.test.js · llm.test.js · certificate.test.js · places.test.js · tickets.test.js · lifecycle.test.js
 ```
 
 Data is stored in SQLite at `data/ungal-kural.db` inside the container. It is created on first start,
