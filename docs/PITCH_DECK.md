@@ -2,6 +2,7 @@
 
 > Round 2 submission, Scaler × Wispr Flow "India Runs on Voice", Civic services track.
 > Repo: https://github.com/dhivan-r-v/Ungal-Kural
+> Demo video: https://youtu.be/zIy0kpVXnTY
 
 ---
 
