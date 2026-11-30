@@ -51,6 +51,18 @@ test('Municipalities and corporations are matched too', () => {
   assert.equal(m.place.district, 'Madurai', 'the city named after its district wins over a village of the same name');
 });
 
+test('A name in several districts: the app asks which district, and only those count', () => {
+  const r = askWard('கிள்ளியூர் பஞ்சாயத்து');
+  assert.deepEqual(r.draft.districtOptions.slice().sort(), ['Kanniyakumari', 'Mayiladuthurai', 'Tiruvarur']);
+  assert.equal(r.missing[0], 'district');
+  const next = (said) => x.parseTurn({ alternatives: [said], draft: r.draft, expecting: 'district' });
+  assert.equal(next('திருவாரூர் மாவட்டம்').draft.district, 'Tiruvarur');
+  assert.equal(next('Kanniyakumari district').draft.district, 'Kanniyakumari');
+  assert.equal(next('சேலம்').draft.district, null, 'Salem has no கிள்ளியூர், so the question is asked again');
+  assert.equal(next('Tiruvarur').missing[0], 'landmark');
+  assert.equal(askWard('பேச்சிப்பாறை பஞ்சாயத்து').draft.district, 'Kanniyakumari', 'a unique place needs no question');
+});
+
 test('A village name found in several districts does not claim one district', () => {
   const places = require('../server/places');
   assert.ok(places.count() > 10000, 'the official list is loaded');

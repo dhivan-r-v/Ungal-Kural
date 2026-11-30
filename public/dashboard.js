@@ -17,10 +17,47 @@
   const areaOf = (t) => (t.ward ? `Ward ${t.ward}` : t.panchayat ? `${t.panchayat} panchayat` : '—');
 
   async function api(path, options = {}) {
-    const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...options });
+    const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', ...options });
     const data = await res.json().catch(() => ({}));
+    if (res.status === 401 && !path.startsWith('/api/officer/')) showLogin(); // session expired
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
     return data;
+  }
+
+  // ------------------------------------------------------------ officer sign-in
+  let started = false;
+  async function showLogin() {
+    $('officer-area').hidden = true;
+    $('logout-btn').hidden = true;
+    $('login').hidden = false;
+    try {
+      const me = await api('/api/officer/me');
+      $('demo-pin').hidden = !me.demoPin;
+      $('demo-pin').textContent = me.demoPin ? `Demo: the PIN is ${me.demoPin}. Set OFFICER_PIN to choose your own before real use.` : '';
+    } catch { /* offline */ }
+    $('pin-input').focus();
+  }
+  async function onLogin(e) {
+    e.preventDefault();
+    $('login-msg').hidden = true;
+    try {
+      await api('/api/officer/login', { method: 'POST', body: JSON.stringify({ pin: $('pin-input').value }) });
+      $('pin-input').value = '';
+      showOfficerArea();
+    } catch (err) {
+      $('login-msg').textContent = err.message === 'wrong PIN' ? 'Wrong PIN. Try again.' : err.message;
+      $('login-msg').hidden = false;
+    }
+  }
+  async function onLogout() {
+    try { await api('/api/officer/logout', { method: 'POST' }); } catch { /* ignore */ }
+    showLogin();
+  }
+  async function showOfficerArea() {
+    $('login').hidden = true;
+    $('officer-area').hidden = false;
+    $('logout-btn').hidden = false;
+    if (!started) { started = true; await start(); } else refresh();
   }
 
   function fillSelect(select, entries) {
@@ -41,6 +78,7 @@
     renderClock(data.now);
     renderClusters(data.clusters);
     renderAccountability(data.accountability || []);
+    renderOutbox(data.outbox || [], data.sms);
     renderRows(data.tickets, data.now);
   }
 
@@ -85,6 +123,22 @@
       el('p', { className: 'caption', textContent: 'A ticket is closed only when the citizen says it is really fixed. "Not fixed" answers reopen the ticket and escalate it one level.' }),
       el('div', { className: 'table-wrap' }, [el('table', { className: 'acct' }, [el('thead', {}, [head]), el('tbody', {}, body)])]),
     );
+  }
+
+  /** What the citizen was (or, without an SMS provider, was not) told by SMS. */
+  function renderOutbox(list, sms) {
+    const notSent = list.filter((m) => m.status === 'not_sent').length;
+    $('outbox-count').textContent = list.length ? `${list.length} recent${notSent ? ` · ${notSent} not sent` : ''}` : '';
+    $('outbox-note').textContent = sms
+      ? 'Sent through the configured SMS provider.'
+      : 'No SMS provider is configured (SMS_WEBHOOK_URL), so these were NOT sent. Call the citizen for anything important.';
+    $('outbox-rows').replaceChildren(...list.map((m) => el('tr', {}, [
+      el('td', { textContent: new Date(m.createdAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }),
+      el('td', { textContent: m.ticketId }),
+      el('td', { textContent: m.to }),
+      el('td', { textContent: m.body }),
+      el('td', { className: m.status === 'sent' ? '' : 'warn', textContent: m.status === 'not_sent' ? 'Not sent' : m.status, title: m.detail || '' }),
+    ])));
   }
 
   function sentCaption(t) {
@@ -194,13 +248,21 @@
           el('strong', { textContent: t.id }),
           ...(t.recordType === 'certificate' ? [el('span', { className: 'kind', textContent: 'Certificate' })] : []),
           el('span', { className: 'caption', textContent: fmtDate(t.createdAt) }),
+          el('span', { className: 'caption', textContent: t.phone, title: 'Phone number, masked. The full number is on the petition.' }),
         ]),
         el('td', {}, t.recordType === 'certificate' ? [
           el('span', { textContent: t.certificateLabel ? t.certificateLabel.en : t.categoryLabel.en }),
           el('span', { textContent: t.applicantName || '—' }),
           el('span', { className: 'caption', textContent: `${t.department.en} · ${t.kycLabel.en}${t.idRef ? ` (${t.idRef})` : ''}` }),
-        ] : [el('span', { textContent: t.categoryLabel.en }), el('span', { className: 'caption', textContent: t.department.en })]),
-        el('td', { textContent: areaOf(t) }),
+        ] : [
+          el('span', { textContent: t.categoryLabel.en }),
+          el('span', { className: 'caption', textContent: t.office && t.office.localBody ? t.office.shortName : t.department.en }),
+          ...(t.office && t.office.email ? [el('span', { className: 'caption', textContent: t.office.email })] : []),
+        ]),
+        el('td', {}, [
+          el('span', { textContent: areaOf(t) }),
+          ...(t.district ? [el('span', { className: 'caption', textContent: `${t.district} district` })] : []),
+        ]),
         el('td', {}, [el('span', { textContent: t.landmark || '—' }), ...(t.landmarkEn ? [el('span', { className: 'caption', textContent: t.landmarkEn })] : [])]),
         el('td', {}, [
           statusBadge(t),
@@ -271,6 +333,14 @@
   }
 
   async function init() {
+    $('login-form').addEventListener('submit', onLogin);
+    $('logout-btn').addEventListener('click', onLogout);
+    let me = { officer: false };
+    try { me = await api('/api/officer/me'); } catch { /* offline */ }
+    if (me.officer) showOfficerArea(); else showLogin();
+  }
+
+  async function start() {
     try { catalog = await api('/api/catalog'); } catch { /* filters fall back to codes */ }
     fillSelect($('f-category'), Object.entries(catalog.categories).map(([k, c]) => [k, c.en]));
     fillSelect($('f-status'), Object.entries(catalog.statuses).map(([k, s]) => [k, s.en]));
@@ -278,7 +348,7 @@
     $('skip-btn').addEventListener('click', skip);
     $('reset-btn').addEventListener('click', reset);
     await refresh();
-    setInterval(() => { if (!document.hidden) refresh(); }, 5000); // new voice complaints appear live
+    setInterval(() => { if (!document.hidden && !$('officer-area').hidden) refresh(); }, 5000); // new voice complaints appear live
   }
 
   init();

@@ -49,6 +49,19 @@ db.exec(`
 
   CREATE INDEX IF NOT EXISTS idx_tickets_phone ON tickets (phone, created_at);
 
+  -- Messages to citizens (SMS). Sent through SMS_WEBHOOK_URL when configured, otherwise kept as
+  -- "not_sent" so officers can see what would have gone out and call the citizen instead.
+  CREATE TABLE IF NOT EXISTS outbox (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    ticket_id   TEXT NOT NULL,
+    event       TEXT NOT NULL,
+    to_phone    TEXT NOT NULL,
+    body        TEXT NOT NULL,
+    status      TEXT NOT NULL,
+    detail      TEXT,
+    created_at  INTEGER NOT NULL
+  );
+
   CREATE TABLE IF NOT EXISTS meta (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -70,6 +83,12 @@ const NEW_COLUMNS = {
   citizen_verdict: 'TEXT',
   verdict_at: 'INTEGER',
   reopen_count: 'INTEGER NOT NULL DEFAULT 0',
+  access_key_hash: 'TEXT', // sha-256 of the citizen device's key; the key itself is never stored
+  district: 'TEXT',
+  place_kind: 'TEXT', // village_panchayat | town_panchayat | municipality | corporation
+  place_en: 'TEXT',
+  block: 'TEXT',
+  certificate_name: 'TEXT', // the citizen's own words for an "other" certificate
 };
 const haveColumns = new Set(db.prepare('PRAGMA table_info(tickets)').all().map((c) => c.name));
 for (const [name, type] of Object.entries(NEW_COLUMNS)) {
@@ -123,7 +142,7 @@ function seedIfEmpty(now) {
 
 /** Delete all tickets and stored settings (used by the demo reset). */
 function resetAll() {
-  db.exec('DELETE FROM tickets; DELETE FROM meta;');
+  db.exec('DELETE FROM tickets; DELETE FROM meta; DELETE FROM outbox;');
 }
 
 module.exports = { db, insertTicket, seedIfEmpty, resetAll };

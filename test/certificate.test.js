@@ -157,3 +157,26 @@ test('ID numbers are masked before storing', () => {
   assert.equal(maskedId('no number here'), null);
   assert.ok(!JSON.stringify(verifyIdAgainstSpoken(CARD, { applicantName: 'Murugan' })).includes('5678'));
 });
+
+// User test (30 Nov, the tester's brother): "ஓபிசி செர்டிபிகேட் அப்ளை பண்ணணும்" was asked "which certificate?" again.
+test('OBC, first graduate and legal heir certificates are understood, in Tamil script too', () => {
+  const ask = (said) => x.parseTurn({ alternatives: [said], draft: { recordType: 'certificate' }, expecting: 'certificateType' }).draft.certificateType;
+  assert.equal(ask('ஓபிசி செர்டிபிகேட் அப்ளை பண்ணணும்.'), 'obc');
+  assert.equal(ask('ஓ பி சி'), 'obc');
+  assert.equal(ask('OBC certificate'), 'obc');
+  assert.equal(ask('எம்பிசி'), 'community');
+  assert.equal(ask('லீகல் ஹேர் சர்டிபிகேட்'), 'legal_heir');
+  assert.equal(ask('வாரிசு சான்றிதழ்'), 'legal_heir');
+  assert.equal(ask('முதல் பட்டதாரி சான்றிதழ்'), 'first_graduate');
+  assert.equal(ask('first graduate certificate'), 'first_graduate');
+  const open = x.parseTurn({ alternatives: ['ஓபிசி செர்டிபிகேட் அப்ளை பண்ணணும்.'], draft: { recordType: 'certificate' }, expecting: null });
+  assert.equal(open.draft.certificateType, 'obc', 'from the first sentence, so the question is not asked');
+});
+
+test('A certificate not on the list is kept in the citizen\'s words', () => {
+  const r = x.parseTurn({ alternatives: ['சால்வன்சி சர்டிபிகேட்'], draft: { recordType: 'certificate' }, expecting: 'certificateType' });
+  assert.equal(r.draft.certificateType, 'other');
+  assert.equal(r.draft.certificateName, 'சால்வன்சி');
+  const none = x.parseTurn({ alternatives: ['ம்ம்'], draft: { recordType: 'certificate' }, expecting: 'certificateType' });
+  assert.equal(none.draft.certificateType, null, 'no certificate word: the question is asked again');
+});

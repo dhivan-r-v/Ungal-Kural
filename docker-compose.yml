@@ -4,4 +4,15 @@ services:
     ports: ["3000:3000"]
     environment:
       - LLM_API_KEY=${LLM_API_KEY:-}
+      # Officer PIN for the dashboard. Unset = demo PIN 2468 (shown on the sign-in screen).
+      - OFFICER_PIN=${OFFICER_PIN:-}
+      # Optional SMS relay; without it, messages stay in the dashboard's outbox as "not sent".
+      - SMS_WEBHOOK_URL=${SMS_WEBHOOK_URL:-}
+      - SMS_WEBHOOK_TOKEN=${SMS_WEBHOOK_TOKEN:-}
+    volumes:
+      # Complaints survive a rebuild. "docker compose down -v" deletes them.
+      - ukdata:/app/data
     restart: unless-stopped
+
+volumes:
+  ukdata:

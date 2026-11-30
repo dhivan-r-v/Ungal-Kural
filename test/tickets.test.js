@@ -1,6 +1,7 @@
 'use strict';
 // Tickets with an in-memory database: certificates, redirects, clusters and department contacts.
 process.env.DB_PATH = ':memory:';
+process.env.MAX_TICKETS_PER_PHONE_PER_DAY = '1000'; // many test tickets share one phone
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { seedIfEmpty } = require('../server/db');

@@ -60,6 +60,11 @@ const CERTIFICATES = {
     en: 'Birth certificate', ta: 'பிறப்புச் சான்றிதழ்',
     dept: { en: 'Local Body — Registrar of Births and Deaths', ta: 'உள்ளாட்சி — பிறப்பு இறப்பு பதிவாளர்' },
   },
+  obc: { en: 'OBC certificate (central government)', ta: 'ஓபிசி (இதர பிற்படுத்தப்பட்டோர்) சான்றிதழ்' },
+  first_graduate: { en: 'First graduate certificate', ta: 'முதல் பட்டதாரி சான்றிதழ்' },
+  legal_heir: { en: 'Legal heir certificate', ta: 'வாரிசுச் சான்றிதழ்' },
+  // Any other certificate the citizen names ("solvency certificate"): kept in their words.
+  other: { en: 'Other certificate', ta: 'பிற சான்றிதழ்' },
 };
 
 // "Registered" is not "sent": a ticket reaches the department only when an official forwards it

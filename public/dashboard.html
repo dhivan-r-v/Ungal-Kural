@@ -15,10 +15,26 @@
     </div>
     <div class="top-actions">
       <a class="badge" href="/">Citizen screen</a>
+      <button id="logout-btn" type="button" class="badge" hidden>Sign out</button>
     </div>
   </header>
 
-  <main class="layout wide">
+  <main id="login" class="layout" hidden>
+    <section class="login-card">
+      <h1>Officer sign-in · அதிகாரி உள்நுழைவு</h1>
+      <p class="caption">Complaints include citizens' phone numbers and addresses, so only signed-in officers can see them.</p>
+      <form id="login-form" autocomplete="off">
+        <label>PIN
+          <input id="pin-input" type="password" inputmode="numeric" maxlength="32" required autofocus>
+        </label>
+        <button type="submit" class="btn">Sign in</button>
+      </form>
+      <p id="login-msg" class="banner" role="alert" hidden></p>
+      <p id="demo-pin" class="note" hidden></p>
+    </section>
+  </main>
+
+  <main id="officer-area" class="layout wide" hidden>
     <section class="clock" aria-label="Demo clock">
       <div>
         <span class="clock-label">Demo date</span>
@@ -34,6 +50,11 @@
 
     <section id="clusters" class="cluster-alerts" aria-live="polite"></section>
     <section id="accountability" class="accountability" aria-live="polite"></section>
+    <details id="outbox" class="outbox">
+      <summary>Messages to citizens (SMS outbox) <span id="outbox-count" class="caption"></span></summary>
+      <p id="outbox-note" class="caption"></p>
+      <div class="table-wrap"><table class="acct"><thead><tr><th>When</th><th>Ticket</th><th>To</th><th>Message</th><th>Status</th></tr></thead><tbody id="outbox-rows"></tbody></table></div>
+    </details>
 
     <section class="filters" aria-label="Filters">
       <label>Area

@@ -3,6 +3,9 @@
 // with email and portal links. Everything the citizen said is inserted with textContent, never as HTML.
 
 (() => {
+  // How the place is named, by the kind of local body it is (from the official lists).
+  const KIND_EN = { village_panchayat: 'Village Panchayat', town_panchayat: 'Town Panchayat', municipality: 'Municipality', corporation: 'Corporation' };
+  const KIND_TA = { village_panchayat: 'ஊராட்சி', town_panchayat: 'பேரூராட்சி', municipality: 'நகராட்சி', corporation: 'மாநகராட்சி' };
   const $ = (id) => document.getElementById(id);
   const LANG_KEY = 'uk_petition_lang';
   const fmtDate = (t, lang) => new Date(t).toLocaleDateString(lang === 'ta' ? 'ta-IN' : 'en-IN', { day: '2-digit', month: 'long', year: 'numeric' });
@@ -28,7 +31,7 @@
       certTitle: 'சான்றிதழ் கோரும் விண்ணப்பம்', complaintTitle: 'பொதுமக்கள் குறைதீர் மனு',
       recorded: 'உங்கள் குரல் வழியாகக் குரலில் பதிவு செய்யப்பட்டது · குறிப்பு எண் ',
       date: 'நாள்: ', from: 'அனுப்புநர்:', to: 'பெறுநர்:', subject: 'பொருள்: ', salutation: 'ஐயா / அம்மா,',
-      area: (t) => (t.ward ? `வார்டு ${t.ward}` : t.panchayat ? `${t.panchayat} பஞ்சாயத்து` : ''),
+      area: (t) => (t.ward ? `வார்டு ${t.ward}` : t.panchayat ? `${t.panchayat} ${KIND_TA[t.placeKind] || 'பஞ்சாயத்து'}` : ''),
       certSubject: (t, cert) => `${cert} வழங்கக் கோரி விண்ணப்பம் — ${t.applicantName} (குறிப்பு எண் ${t.id})`,
       certBody: (t, cert, addr) => [`${addr ? `${addr} என்ற முகவரியில் வசிக்கும் ` : ''}`, strong(t.applicantName), ' ஆகிய நான், எனக்கு ', strong(cert),
         ' வழங்குமாறு பணிவுடன் கேட்டுக்கொள்கிறேன். தேவையான அசல் ஆவணங்களை இ-சேவை மையத்திலோ வட்டாட்சியர் அலுவலகத்திலோ சமர்ப்பிக்கிறேன்.'],
@@ -50,7 +53,7 @@
       certTitle: 'Application for Certificate', complaintTitle: 'Public Grievance Petition',
       recorded: 'Recorded by voice through Ungal Kural · Reference ',
       date: 'Date: ', from: 'From:', to: 'To:', subject: 'Subject: ', salutation: 'Respected Sir / Madam,',
-      area: (t) => (t.ward ? `Ward ${t.ward}` : t.panchayat ? `${t.panchayat} Panchayat` : ''),
+      area: (t) => (t.ward ? `Ward ${t.ward}` : t.panchayat ? `${t.panchayat} ${KIND_EN[t.placeKind] || 'Panchayat'}${t.district ? `, ${t.district} district` : ''}` : ''),
       certSubject: (t, cert) => `Application for ${cert}: ${t.applicantNameEn || t.applicantName} (Ref: ${t.id})`,
       certBody: (t, cert, addr) => ['I, ', strong(t.applicantNameEn || t.applicantName), addr ? `, residing at ${addr},` : '',
         ' request you to kindly issue me a ', strong(cert), '. I will produce the original documents at the e-Sevai centre or the taluk office as required.'],
@@ -189,8 +192,12 @@
     const id = new URLSearchParams(location.search).get('id');
     const box = $('letter');
     if (!id) { box.textContent = 'No ticket number given. Open this page from the citizen screen or the dashboard.'; return; }
+    // Read the key, then drop it from the address bar (so it is not in history or screenshots).
+    const key = new URLSearchParams(location.search).get('key') || '';
+    if (key) history.replaceState(null, '', `${location.pathname}?id=${encodeURIComponent(id)}${location.hash}`);
     try {
-      const res = await fetch(`/api/tickets/${encodeURIComponent(id)}`);
+      // The citizen's link carries the ticket key; an officer's browser has a session instead.
+      const res = await fetch(`/api/tickets/${encodeURIComponent(id)}`, { headers: key ? { 'X-Ticket-Key': key } : {}, credentials: 'same-origin' });
       data = await res.json();
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
     } catch (err) {
@@ -220,6 +227,7 @@
     }
     if (dept.helpdeskEmail) lines.push(`Portal problems: ${dept.helpdeskEmail}.`);
     if (dept.coverage) lines.push(dept.coverage);
+    if (dept.escalateTo) lines.push(`No action by the due date? Escalate to the ${dept.escalateTo.name}: ${dept.escalateTo.email}.`);
     lines.push(dept.verified
       ? `Contacts checked on ${dept.checkedOn} on the department's official website (${dept.source}).`
       : `${dept.name} publishes no contact online that we could check. Print this and hand it in at the office.`);

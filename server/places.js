@@ -44,9 +44,9 @@ function load(key, file = process.env.PLACES_FILE || path.join(__dirname, 'place
   try { rows = parseCsv(fs.readFileSync(file, 'utf8').replace(/^﻿/, '')); } catch { return 0; }
   const head = rows.shift() || [];
   const col = (name) => head.indexOf(name);
-  const [ta, en, district] = [col('name_ta'), col('name_en'), col('district')];
+  const [ta, en, district, kind, block] = [col('name_ta'), col('name_en'), col('district'), col('kind'), col('block')];
   for (const r of rows) {
-    const place = { ta: r[ta] || null, en: r[en] || null, district: r[district] || null };
+    const place = { ta: r[ta] || null, en: r[en] || null, district: r[district] || null, kind: r[kind] || null, block: r[block] || null };
     if (!place.ta && !place.en) continue;
     place.keys = [...new Set([place.ta, place.en].filter(Boolean).map(compact))].filter((k) => k.length >= 3);
     PLACES.push(place);
@@ -108,9 +108,41 @@ function matchPlace(heardPhrases) {
   // A place named after its district (Madurai in Madurai district) is the city, so it wins the tie.
   const districts = new Set(ties.map((p) => p.district).filter(Boolean));
   const hq = ties.find((p) => p.district && p.keys.includes(compact(p.district)));
-  if (districts.size > 1 && hq) Object.assign(place, { ta: hq.ta, en: hq.en, district: hq.district });
+  if (districts.size > 1 && hq) Object.assign(place, { ta: hq.ta, en: hq.en, district: hq.district, kind: hq.kind, block: hq.block });
   else if (districts.size > 1) { place.district = null; place.districts = [...districts]; }
   return place;
 }
 
-module.exports = { load, matchPlace, parseCsv, count: () => PLACES.length };
+/**
+ * The listed place with exactly this name (Tamil or English, compared by sound), in `district` when
+ * given. Used when a ticket is filed, to know which local body it belongs to. Null when not unique.
+ */
+function findPlace(name, district = null) {
+  if (!name || !keyFn) return null;
+  const k = compact(name);
+  const hits = PLACES.filter((p) => p.keys.includes(k) && (!district || p.district === district));
+  if (!hits.length) return null;
+  const hq = hits.find((p) => p.district && p.keys.includes(compact(p.district)));
+  if (hits.length > 1 && !hq && new Set(hits.map((p) => p.district)).size > 1) return null;
+  const { keys, ...place } = hq || hits[0];
+  return place;
+}
+
+/** Every district on the list (for "which district?"). */
+const districts = () => [...new Set(PLACES.map((p) => p.district).filter(Boolean))].sort();
+
+/** The district that sounds most like what was said, from `options` (default: all districts). */
+function matchDistrict(heardPhrases, options = districts()) {
+  let best = null;
+  // "திருவள்ளூர் மாவட்டம்", "Tiruvallur district": try the whole answer and each word in it.
+  const words = heardPhrases.filter(Boolean).flatMap((h) => [h, ...h.split(/[\s,.]+/)]);
+  for (const h of words.filter((w) => w && !/^(district|maavattam|mavattam|மாவட்டம்|மாவட்டத்துல|மாவட்டம்தான்)$/i.test(w))) {
+    for (const d of options) {
+      const score = similarity(h, compact(d));
+      if (!best || score > best.score) best = { district: d, score };
+    }
+  }
+  return best && best.score >= 0.7 ? best.district : null;
+}
+
+module.exports = { load, matchPlace, findPlace, matchDistrict, districts, parseCsv, similarity, count: () => PLACES.length };

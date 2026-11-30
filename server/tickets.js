@@ -8,6 +8,11 @@ const {
 } = require('./catalog');
 const { officeFor } = require('./departments');
 const { englishName, englishText } = require('./translit');
+const places = require('./places');
+const security = require('./security');
+const { notify } = require('./notify');
+
+const MAX_TICKETS_PER_PHONE_PER_DAY = Number(process.env.MAX_TICKETS_PER_PHONE_PER_DAY) || 5;
 
 const KYC = {
   not_required: { en: 'Not required', ta: 'தேவையில்லை' },
@@ -38,11 +43,16 @@ function toTicket(row) {
     category: row.category,
     categoryLabel: { en: cat.en, ta: cat.ta },
     department: { en: dept.en, ta: dept.ta },
-    office: officeFor(row.category, row.certificate_type),
+    office: officeFor(row.category, row.certificate_type, placeOf(row)),
+    district: row.district || null,
+    placeKind: row.place_kind || null,
     applicantName: row.applicant_name || null,
     applicantNameEn: englishName(row.applicant_name), // spelling for the English letter; the citizen checks it
     certificateType: row.certificate_type || null,
-    certificateLabel: cert ? { en: cert.en, ta: cert.ta } : null,
+    certificateName: row.certificate_name || null,
+    certificateLabel: row.certificate_type === 'other' && row.certificate_name
+      ? { en: `${row.certificate_name} certificate`, ta: `${row.certificate_name} சான்றிதழ்` }
+      : cert ? { en: cert.en, ta: cert.ta } : null,
     kycStatus: row.kyc_status || 'not_required',
     kycLabel: KYC[row.kyc_status] || KYC.not_required,
     idRef: row.id_ref || null,
@@ -75,6 +85,11 @@ function toTicket(row) {
   };
 }
 
+/** The listed place a ticket was filed for (from its stored columns), for routing. */
+function placeOf(row) {
+  return row.place_kind ? { kind: row.place_kind, en: row.place_en, ta: row.panchayat, district: row.district, block: row.block } : null;
+}
+
 function getTicket(id) {
   return toTicket(db.prepare('SELECT * FROM tickets WHERE id = ?').get(id));
 }
@@ -89,6 +104,12 @@ function createTicket(draft) {
   const category = isCert ? 'certificate' : COMPLAINT_CATEGORIES.includes(draft.category) ? draft.category : 'other';
   const urgency = !isCert && draft.urgency === 'high' ? 'high' : 'normal';
   const t = clock.now();
+  if (draft.phone) {
+    const { n } = db.prepare('SELECT COUNT(*) AS n FROM tickets WHERE phone = ? AND created_at > ?').get(draft.phone, t - DAY_MS);
+    if (n >= MAX_TICKETS_PER_PHONE_PER_DAY) {
+      throw badRequest(`this phone number already filed ${n} tickets today; please call the CM Helpline (1100) if it is urgent`, 429);
+    }
+  }
   const id = newId();
   insertTicket.run(
     id, category, departmentFor(category, certificateType).en, draft.description || '',
@@ -99,7 +120,86 @@ function createTicket(draft) {
     isCert ? 'certificate' : 'complaint', isCert ? draft.applicantName || null : null, certificateType,
     isCert ? 'not_checked' : 'not_required',
   );
-  return getTicket(id);
+  // Which local body the place belongs to (when it is on the official list), for routing.
+  const place = !isCert && draft.panchayat ? places.findPlace(draft.panchayat, draft.district || null) : null;
+  const accessKey = security.newKey();
+  db.prepare('UPDATE tickets SET access_key_hash = ?, district = ?, place_kind = ?, place_en = ?, block = ?, certificate_name = ? WHERE id = ?').run(
+    security.hashKey(accessKey), (place && place.district) || draft.district || null,
+    place ? place.kind : null, place ? place.en : null, place ? place.block : null,
+    certificateType === 'other' ? String(draft.certificateName || '').slice(0, 60) || null : null, id,
+  );
+  const ticket = getTicket(id);
+  notify(ticket, 'filed');
+  // The key goes to the citizen's device once and is never stored or shown again.
+  return { ...ticket, accessKey };
+}
+
+/** The ticket, only if `key` is the citizen device's key for it. */
+function getTicketByKey(id, key) {
+  if (typeof key !== 'string' || !/^[0-9a-f]{32}$/.test(key)) return null;
+  const row = db.prepare('SELECT * FROM tickets WHERE id = ?').get(id);
+  if (!row || !row.access_key_hash) return null;
+  const h = security.hashKey(key);
+  return row.access_key_hash.split(',').some((stored) => security.safeEqual(stored, h)) ? toTicket(row) : null;
+}
+
+/** The newest of the tickets this device holds keys for ([{id, key}]). */
+/** This device's tickets (by the keys it holds), newest first. */
+function listForKeys(keys) {
+  return (Array.isArray(keys) ? keys : []).slice(0, 20)
+    .map((k) => (k && typeof k.id === 'string' ? getTicketByKey(k.id, k.key) : null)).filter(Boolean)
+    .sort((a, b) => b.createdAt - a.createdAt);
+}
+
+function latestForKeys(keys) {
+  return listForKeys(keys)[0] || null;
+}
+
+/**
+ * A citizen on another device proves a ticket is theirs: its phone number and its 4-digit number.
+ * Returns the ticket and a fresh key for this device. A ticket keeps the keys of its last 3 devices,
+ * so the phone it was filed on keeps working after a check from a relative's phone.
+ */
+function claimTicket(phone, digits) {
+  if (!phone || !/^\d{4}$/.test(String(digits || ''))) return null;
+  const row = db.prepare('SELECT * FROM tickets WHERE id = ? AND phone = ?').get(`UKL-${digits}`, phone);
+  return row ? issueKey(row) : null;
+}
+
+/** Give this device a new key for the ticket (the older devices keep theirs). */
+function issueKey(row) {
+  const accessKey = security.newKey();
+  const kept = String(row.access_key_hash || '').split(',').filter(Boolean).slice(-2);
+  db.prepare('UPDATE tickets SET access_key_hash = ? WHERE id = ?').run([...kept, security.hashKey(accessKey)].join(','), row.id);
+  return { ...toTicket(row), accessKey };
+}
+
+/**
+ * "I forgot the ticket number": the newest ticket of this phone (last 180 days) whose ward or
+ * village the citizen names. Knowing both the number and the place is needed, as with the ticket number.
+ */
+function claimByPlace(phone, alternatives) {
+  if (!phone) return null;
+  const extract = require('./extract');
+  const alts = (Array.isArray(alternatives) ? alternatives : [alternatives]).filter((a) => typeof a === 'string' && a.trim()).slice(0, 3);
+  if (!alts.length) return null;
+  const heard = extract.parseTurn({ alternatives: alts, draft: { category: 'other' }, expecting: 'ward' }).draft;
+  // Every run of 1–3 words that was heard, as a sound key, to compare with the ticket's place.
+  const spans = [];
+  for (const a of alts) {
+    const words = a.replace(/[.,!?]/g, ' ').split(/\s+/).filter(Boolean);
+    for (let i = 0; i < words.length; i++) for (let n = 1; n <= 3 && i + n <= words.length; n++) spans.push(words.slice(i, i + n).join(' '));
+  }
+  const rows = db.prepare('SELECT * FROM tickets WHERE phone = ? AND created_at > ? ORDER BY created_at DESC LIMIT 20')
+    .all(phone, clock.now() - 180 * DAY_MS);
+  const row = rows.find((r) => {
+    if (r.ward && heard.ward && String(r.ward) === String(heard.ward)) return true;
+    if (!r.panchayat) return false;
+    const k = extract.key(r.panchayat).replace(/\s+/g, '');
+    if (heard.panchayat && extract.key(heard.panchayat).replace(/\s+/g, '') === k) return true;
+    return spans.some((s) => places.similarity(extract.key(s), k) >= 0.8);
+  });
+  return row ? issueKey(row) : null;
 }
 
 function latestByPhone(phone) {
@@ -128,7 +228,10 @@ function updateStatus(id, status) {
   const res = status === 'resolved'
     ? db.prepare('UPDATE tickets SET status = ?, last_update_at = ?, resolved_at = ?, citizen_verdict = NULL WHERE id = ?').run(status, t, t, id)
     : db.prepare('UPDATE tickets SET status = ?, last_update_at = ? WHERE id = ?').run(status, t, id);
-  return res.changes ? getTicket(id) : null;
+  if (!res.changes) return null;
+  const ticket = getTicket(id);
+  if (status === 'resolved') notify(ticket, 'resolved');
+  return ticket;
 }
 
 /**
@@ -147,7 +250,9 @@ function markSent(id, { via, ref = null } = {}) {
         status = CASE WHEN status = 'filed' THEN 'sent' ELSE status END, last_update_at = ?
     WHERE id = ?
   `).run(via, t, officialRef, t, id);
-  return getTicket(id);
+  const ticket = getTicket(id);
+  notify(ticket, 'sent');
+  return ticket;
 }
 
 /**
@@ -167,7 +272,9 @@ function citizenVerdict(id, fixed) {
       reopen_count = reopen_count + 1, escalation_level = escalation_level + 1, deadline = ?,
       last_update_at = ?, last_seen_by_citizen_at = ? WHERE id = ?`).run(t, t + ESCALATION_DAYS * DAY_MS, t, t, id);
   }
-  return getTicket(id);
+  const ticket = getTicket(id);
+  if (!fixed) notify(ticket, 'reopened');
+  return ticket;
 }
 
 /**
@@ -219,13 +326,16 @@ function findClusters(min = 5) {
 /** Escalate every open ticket past its deadline: new level, new 3-day deadline. */
 function escalateOverdue() {
   const t = clock.now();
-  const res = db.prepare(`
+  const ids = db.prepare(`SELECT id FROM tickets WHERE status IN (${OPEN_SQL}) AND deadline < ?`).all(t).map((r) => r.id);
+  if (!ids.length) return 0;
+  db.prepare(`
     UPDATE tickets
     SET status = 'escalated', escalation_level = escalation_level + 1,
         deadline = ?, last_update_at = ?
     WHERE status IN (${OPEN_SQL}) AND deadline < ?
   `).run(t + ESCALATION_DAYS * DAY_MS, t, t);
-  return Number(res.changes);
+  for (const id of ids) notify(getTicket(id), 'escalated');
+  return ids.length;
 }
 
 /**
@@ -272,5 +382,5 @@ function recordIdCheck(id, kycStatus, idRef) {
 
 module.exports = {
   redirectTicket, recordIdCheck, KYC, markSent, citizenVerdict, accountability,
-  createTicket, getTicket, latestByPhone, listTickets, updateStatus, markSeen, findClusters, escalateOverdue,
+  createTicket, getTicket, getTicketByKey, latestForKeys, listForKeys, claimTicket, claimByPlace, latestByPhone, listTickets, updateStatus, markSeen, findClusters, escalateOverdue,
 };

@@ -62,12 +62,14 @@ You only need **Docker Desktop** (or Docker Engine with Compose). No `.env` file
    docker compose up --build
    ```
 3. **Open** <http://localhost:3000> in Chrome or Edge, allow the microphone, and tap the mic.
-   The officials' dashboard is at <http://localhost:3000/dashboard.html>.
+   The officials' dashboard is at <http://localhost:3000/dashboard.html>. Sign in with the demo PIN **2468**
+   (shown on the sign-in screen). Set `OFFICER_PIN` to choose your own before real use.
 
 No microphone? Tap **"Try a sample complaint"**. It plays a Tamil Ward 12 water complaint
 and sends the same words through the voice pipeline, and that 5th Ward 12 complaint makes the cluster alert appear on the dashboard.
 
-To stop it: `Ctrl+C`, then `docker compose down`.
+To stop it: `Ctrl+C`, then `docker compose down`. Tickets are kept in a Docker volume (`ukdata`), so they
+survive restarts and rebuilds. `docker compose down -v` deletes them.
 
 Running without Docker (Node 22.13 or newer): `npm install`, then `npm start`.
 
@@ -138,23 +140,73 @@ POST /api/confirm ────────────────────�
 
 ---
 
+## Where a complaint goes
+
+* **The ticket's own local body.** When the place is on the official list, water, drainage, streetlight,
+  garbage, roads and other complaints go to that place's own office:
+  * Corporation or municipality → its **Commissioner** (`commr.<town>@tn.gov.in`, from the Commissionerate
+    of Municipal Administration's e-mail list). A municipality escalates to the **Regional Director of
+    Municipal Administration** for its region.
+  * Town panchayat → its **Executive Officer** (302 official emails from the Directorate of Town
+    Panchayats' list).
+  * Village panchayat → the **Block Development Officer** of its block. No email is published, so the
+    petition also offers the CM Helpline (Mudhalvarin Mugavari, 1100, cmcell@tn.gov.in).
+  * Streetlights also get a note that power faults go to TNPDCL.
+  * The contacts are in `server/localbodies.csv`; each row records its source. They were checked on
+    30 Nov 2026.
+* **Chennai wards** with no known place keep the city departments (Metro Water, Greater Chennai
+  Corporation, TNPDCL).
+* **Same name, several districts.** If a place name exists in more than one district (for example
+  கிள்ளியூர் in Kanniyakumari, Mayiladuthurai and Tiruvarur), the app asks "which district?" and names
+  the options.
+* **Deadlines are checked in real time** (every 10 minutes), not only when the demo clock is skipped.
+
+---
+
+## Privacy and security
+
+Complaints hold phone numbers and home addresses, so:
+
+| Protection | How it works |
+|---|---|
+| **Officer sign-in** | The dashboard, the ticket list, status changes and the demo controls need a PIN. The session is an HttpOnly, SameSite=Strict cookie that lasts 8 hours. Set `OFFICER_PIN` for real use; without it the demo PIN 2468 is used and shown on the sign-in screen. |
+| **Masked phone numbers** | Officer lists show `90•••••001`. The full number appears only on the ticket's own petition. |
+| **Ticket keys** | Each ticket gets a random secret key, kept on the citizen's device. The database stores only its SHA-256 hash. A ticket can be read only with its key or by a signed-in officer; anyone else gets "not found", so ticket numbers can't be guessed. The key is removed from the petition page's address bar after loading. |
+| **Status check from another phone** | It asks for the mobile number **and** the ticket's 4 digits, or, if the citizen doesn't remember the number, the village or ward of the complaint. A phone number alone reveals nothing, and the answer is the same whether or not that number has tickets. |
+| **Rate limits** (per IP) | Speech turns 120/min, new tickets 10/hour, status checks 12 per 10 min, sign-in 8 per 15 min, and 5 tickets per phone per day (`MAX_TICKETS_PER_PHONE_PER_DAY`). `RATE_LIMITS=off` turns them off for testing. |
+| **Headers and container** | `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a Permissions-Policy; the container runs as the non-root `node` user. |
+
+**SMS to citizens.** Filing, sending, resolving, reopening and escalating a ticket each queue a bilingual
+SMS in an outbox, shown on the dashboard. Set `SMS_WEBHOOK_URL` (and optionally `SMS_WEBHOOK_TOKEN`) to
+deliver them: the app POSTs `{to, message, ticketId, event}` to that URL, for your SMS provider's
+gateway. Without it, messages are marked **Not sent**, and the dashboard says so.
+
+**Not built yet** (needs a paid provider): an SMS one-time code to prove the caller owns the phone
+number, SMS delivery itself, and a phone-call (IVR) channel. Speech recognition runs on Google's or
+Microsoft's servers (the browser's Web Speech API).
+
+---
+
 ## Tests
 
 ```bash
 npm test
 ```
 
-**Score: 142 / 142 tests passing**
+**Score: 157 / 157 tests passing**
 * 70 extractor tests: Tamil, Tanglish and English complaints; place names split in two by the recogniser and fixed by voice ("அது ஒரு வார்த்தை"); 9 ways of saying a phone number;
   numbers split across turns; wrong-start and too-long numbers; Tamil numerals; 18 ways of saying yes
   ("ஆமா", "file pannu", "sari file pannu", "எஸ்"…) and 12 ways of saying no.
 * 9 AI-mode tests with a fake network: success, HTTP error, refusal, truncated reply, network failure,
   timeout, no key, AI fields overriding the rules, and a correction of an earlier answer.
-* 33 certificate, name and ID-check tests (including a real user session: a spelled-out name, the address step and "ரிஜிஸ்டர்" as yes): requests in Tamil, Tanglish and English; ordinary complaints
+* 35 certificate, name and ID-check tests (OBC, first graduate, legal heir and "other" certificates; a real user session: a spelled-out name, the address step and "ரிஜிஸ்டர்" as yes): requests in Tamil, Tanglish and English; ordinary complaints
   ("1st street", "pension") never mistaken for certificates; names; Tamil-script names and villages
   matched to English ID cards; Aadhaar and voter ID masking.
-* 8 place-name tests: a misheard village ("அரண்மனை" for அருமனை) matched by sound, the best of three guesses, unknown places
-  kept as heard, typed names never swapped, and "தப்பு, அருமனை" as a correction.
+* 13 place-name tests: a misheard village ("அரண்மனை" for அருமனை) matched by sound, the best of three guesses, unknown places
+  kept as heard, typed names never swapped, "தப்பு, அருமனை" as a correction, village and town panchayats,
+  municipalities and corporations from the official lists, and the "which district?" question.
+* 12 privacy and security tests over HTTP: sign-in required, masked phones, ticket keys, the two-step status
+  check, "I forgot the ticket number", a status question mid-conversation, the "My complaints" list, sign-in rate limit, the SMS outbox, routing to the local body's own email, and real-time escalation.
 * 8 lifecycle tests: registered is not sent, marking sent with the department's number, officials can't close
   tickets themselves, the citizen confirming or reopening a fix, and the accountability numbers.
 * 10 ticket tests on an in-memory database: certificates kept out of cluster alerts, redirects (new
@@ -176,7 +228,11 @@ npm test
 | **Port 3000 is already in use** | Stop the other app, or change the left side of `ports` in `docker-compose.yml` (for example `"3100:3000"`) and open `http://localhost:3100`. |
 | **ID check: "could not load the ID reader"** | The OCR library (Tesseract.js) loads from a CDN the first time you use it, so it needs internet. The rest of the app does not depend on it. |
 | **The petition offers the CM Helpline instead of the department's email** | TNPDCL and Greater Chennai Corporation publish no complaint email, only a helpline and an online complaint portal, which the petition page shows. For departments with no email of their own, the petition can go to Mudhalvarin Mugavari (CM Helpline, 1100, cmcell@tn.gov.in), which takes grievances for every department. The contacts in `server/departments.js` were checked on the departments' official websites on 29 Nov 2026 (each office records its source). Check them again before a real pilot. |
-| **I want a clean demo again** | Dashboard → **Reset demo**. It restores the sample tickets and sets the demo clock back to today. |
+| **The dashboard asks for a PIN** | Use **2468** (the demo PIN), or the `OFFICER_PIN` you set. After 8 wrong tries, wait 15 minutes. |
+| **"Check my complaint" asks for a ticket number** | On a phone that didn't file the complaint, the app needs the mobile number and the ticket's 4 digits (in the SMS, on the petition, and in **My complaints** on the phone that filed it). Don't remember it? Say "தெரியாது" / "I don't know" and name the village or ward of the complaint instead. |
+| **The voice is too slow** | Pick **Fast** in the speed menu at the top, or tap the mic while it speaks to skip to your answer. |
+| **"Too many requests"** | A rate limit was hit. Wait a few minutes, or set `RATE_LIMITS=off` for testing. |
+| **I want a clean demo again** | Dashboard → **Reset demo**. It restores the sample tickets and sets the demo clock back to today. To delete everything, `docker compose down -v`. |
 
 ---
 
@@ -186,13 +242,17 @@ npm test
 server/   index.js (API routes) · extract.js (rule-based extractor) · llm.js (optional AI mode)
           places.js + places.csv (known place names, matched by sound)
           tickets.js · catalog.js (categories, certificates, deadlines) · departments.js (officers,
-          emails, portals) · idcheck.js (ID card vs spoken details) · clock.js (demo clock) · db.js
+          emails, portals) · localbodies.js + localbodies.csv (each local body's office and email)
+          security.js (officer sign-in, ticket keys, rate limits) · notify.js (SMS outbox)
+          idcheck.js (ID card vs spoken details) · clock.js (demo clock) · db.js
 public/   index.html + citizen.js (voice screen) · dashboard.html + dashboard.js
           petition.html + petition.js (printable petition) · style.css
           audio/ (optional recorded Tamil clips, see audio/README.md)
 scripts/  import-places.js (add an official list of panchayats to places.csv)
 test/     extract.test.js · llm.test.js · certificate.test.js · places.test.js · tickets.test.js · lifecycle.test.js
+          security.test.js
+docs/     PITCH_DECK.md (pitch deck) · DEMO_AND_USER_TEST.md (demo script and user-test guide)
 ```
 
-Data is stored in SQLite at `data/ungal-kural.db` inside the container. It is created on first start,
-seeded with sample tickets, and never committed.
+Data is stored in SQLite at `data/ungal-kural.db`, in the `ukdata` Docker volume. It is created on first
+start, seeded with sample tickets, and never committed.

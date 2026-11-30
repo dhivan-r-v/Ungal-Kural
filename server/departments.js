@@ -10,6 +10,7 @@
 // Check again before a real pilot: departments change these.
 
 const CHECKED_ON = '2026-11-29';
+const LOCAL_CHECKED_ON = '2026-11-30'; // local body emails (server/localbodies.csv)
 
 /** Mudhalvarin Mugavari Department (CM Helpline): grievances for any department. */
 const CM_HELPLINE = {
@@ -131,20 +132,77 @@ const OFFICES = {
   },
 };
 
+const localbodies = require('./localbodies');
+
+// Complaints a local body handles itself. Outside Chennai these go to the ticket's own local body.
+const LOCAL_CATEGORIES = ['water', 'drainage', 'streetlight', 'garbage', 'roads', 'other'];
+const TOPIC = {
+  water: { en: 'Water supply', ta: 'குடிநீர்' },
+  drainage: { en: 'Drainage', ta: 'வடிகால்' },
+  streetlight: { en: 'Street lights', ta: 'தெரு விளக்கு' },
+  garbage: { en: 'Solid waste', ta: 'குப்பை' },
+  roads: { en: 'Roads', ta: 'சாலைகள்' },
+  other: { en: 'General grievances', ta: 'பொதுக் குறைதீர்ப்பு' },
+};
+const POWER_NOTE = 'For a power cut or a fault in the supply line, call TNPDCL Minnagam 94987 94987.';
+const KIND_LABEL = {
+  corporation: { en: 'City Municipal Corporation', ta: 'மாநகராட்சி', officer: 'The Commissioner', officerTa: 'ஆணையர்' },
+  municipality: { en: 'Municipality', ta: 'நகராட்சி', officer: 'The Commissioner', officerTa: 'ஆணையர்' },
+  town_panchayat: { en: 'Town Panchayat', ta: 'பேரூராட்சி', officer: 'The Executive Officer', officerTa: 'செயல் அலுவலர்' },
+  village_panchayat: { en: 'Village Panchayat', ta: 'ஊராட்சி', officer: 'The Block Development Officer', officerTa: 'வட்டார வளர்ச்சி அலுவலர்' },
+};
+
+/**
+ * The ticket's own local body, from the place it was filed for (`place`: kind, ta, en, district, block).
+ * Greater Chennai keeps its city departments (Metro Water, GCC). Null when the place isn't known.
+ */
+function localOffice(category, place) {
+  if (!place || !place.kind || !KIND_LABEL[place.kind] || !LOCAL_CATEGORIES.includes(category)) return null;
+  if (place.en === 'Chennai') return null;
+  const L = KIND_LABEL[place.kind];
+  const topic = TOPIC[category];
+  const contact = localbodies.find(place.kind, place.en, place.district);
+  const region = contact && contact.region ? localbodies.regional(contact.region) : null;
+  const isVillage = place.kind === 'village_panchayat';
+  const block = place.block ? `${place.block} Block` : 'the Block';
+  const name = isVillage
+    ? `${place.en} Village Panchayat (${block}, ${place.district || 'district not known'})`
+    : `${place.en} ${L.en}${place.district ? `, ${place.district} district` : ''}`;
+  return {
+    nameTa: `${place.ta || place.en} ${L.ta}${isVillage && place.block ? ` (${place.block} வட்டாரம்)` : ''}`,
+    officerTitleTa: L.officerTa,
+    name,
+    shortName: `${place.en} ${L.en}`,
+    officerTitle: isVillage ? `The Block Development Officer, ${block}` : `${L.officer}, ${place.en} ${L.en}`,
+    topic,
+    email: contact ? contact.email : null,
+    phone: null,
+    portalUrl: null,
+    source: contact ? contact.source : null,
+    localBody: { kind: place.kind, name: place.en, nameTa: place.ta, district: place.district || null, block: place.block || null },
+    escalateTo: region ? { name: `Regional Director of Municipal Administration, ${region.name_en}`, email: region.email, source: region.source } : null,
+    coverage: [
+      isVillage ? 'Village panchayats publish no email; the complaint goes to the Block Development Office.' : null,
+      category === 'streetlight' ? POWER_NOTE : null,
+      !contact && !isVillage ? 'No official email found for this local body; use the CM Helpline or deliver it in person.' : null,
+    ].filter(Boolean).join(' ') || null,
+  };
+}
+
 /**
  * Office for a ticket (birth certificates go to the local body's registrar). `verified` is true
  * when the office's channels were checked on its official website; `fallback` is the CM Helpline,
  * used when the office publishes no email of its own (complaints only).
  */
-function officeFor(category, certificateType) {
-  const office = category === 'certificate' && certificateType === 'birth' ? OFFICES.certificate_birth
-    : OFFICES[category] || OFFICES.other;
+function officeFor(category, certificateType, place = null) {
+  const office = localOffice(category, place)
+    || (category === 'certificate' && certificateType === 'birth' ? OFFICES.certificate_birth : OFFICES[category] || OFFICES.other);
   return {
     ...office,
     verified: Boolean(office.source),
-    checkedOn: office.source ? CHECKED_ON : null,
+    checkedOn: office.source ? (office.localBody ? LOCAL_CHECKED_ON : CHECKED_ON) : null,
     fallback: category === 'certificate' || office.email ? null : CM_HELPLINE,
   };
 }
 
-module.exports = { OFFICES, CM_HELPLINE, CHECKED_ON, officeFor };
+module.exports = { OFFICES, CM_HELPLINE, CHECKED_ON, LOCAL_CATEGORIES, officeFor, localOffice };

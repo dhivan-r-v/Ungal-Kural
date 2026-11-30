@@ -223,8 +223,21 @@ const CERT_TYPE = group({
     'நேட்டிவிட்டி', 'நேடிவிட்டி', 'நேட்டிவ்', 'ரெசிடென்ஸ்'],
   income: ['income', 'varumanam', 'varumaana', 'வருமான', 'இன்கம்', 'இன்கம்ம்'],
   birth: ['birth', 'pirappu', 'பிறப்பு', 'பிறந்த', 'piranda', '=பர்த்'],
+  first_graduate: ['first graduate', 'ஃபர்ஸ்ட் கிராஜுவேட்', 'பர்ஸ்ட் கிராஜுவேட்', 'ஃபஸ்ட் கிராஜுவேட்', 'பஸ்ட் கிராஜுவேட்',
+    'முதல் பட்டதாரி', 'mudhal pattathari', 'muthal pattathari', 'graduate', 'கிராஜுவேட்', 'பட்டதாரி'],
+  legal_heir: ['legal heir', 'லீகல் ஹேர்', 'லீகல் ஹெயர்', 'லீகல் ஏர்', 'heirship', 'வாரிசு', 'vaarisu', 'varisu'],
 });
-const CERT_ABBR = { community: stems(['=obc', '=bc', '=mbc', '=sc', '=st', '=dnc']) };
+// User test (30 Nov): "ஓபிசி செர்டிபிகேட்" was not understood. Abbreviations as Tamil speech
+// recognition writes them are listed too. OBC (central government) is its own certificate.
+const CERT_ABBR = {
+  obc: stems(['=obc', '=ஓபிசி', '=ஓபிசீ', '=ஒபிசி', 'ஓ பி சி', '=o b c', 'other backward', 'இதர பிற்படுத்த']),
+  community: stems(['=bc', '=mbc', '=sc', '=st', '=dnc', '=பிசி', '=எம்பிசி', '=எஸ்சி', '=எஸ்டி', '=டிஎன்சி',
+    'பி சி', 'எம் பி சி', 'எஸ் சி', 'எஸ் டி', 'பிற்படுத்த', 'தாழ்த்த', 'பழங்குடி']),
+};
+// "I forgot / I don't know" (the ticket number).
+const FORGOT = stems(['theriyadhu', 'theriyathu', 'theriyaadhu', 'தெரியாது', 'தெரியல', 'தெரியலை', 'maranthu', 'marandhu',
+  'மறந்து', 'மறந்துட்ட', 'மறந்துவிட்ட', 'forgot', 'forget', 'gnabagam illa', 'ஞாபகம் இல்ல', 'ஞாபகம் இல்லை',
+  'நினைவு இல்ல', 'நினைவில்லை', 'dont know', "don't know", 'no idea', 'lost', 'தொலைந்து', 'தொலைச்சிட்ட']);
 const CERT_WORD = stems(['certificate', 'certi', 'சர்டிபிகேட்', 'சர்டிஃபிகேட்', 'சர்ட்டிபிகேட்', 'செர்டிபிகேட்',
   'சர்டிஃபிகெட்', 'சான்றிதழ்', 'saanridhal', 'sanridhal',
   'சான்று', 'vinnappam', 'விண்ணப்ப']);
@@ -568,6 +581,19 @@ function extractPhone(alternatives) {
   return null;
 }
 
+/** The 4 digits of a spoken ticket number ("UKL ஒன்று இரண்டு பூஜ்ஜியம் ஒன்று", "twelve zero one"), or null. */
+function extractTicketDigits(alternatives) {
+  for (const a of toAlts(alternatives)) {
+    const digits = tokenize(a).toks.filter(isDigits).join('');
+    if (digits.length === 4) return digits;
+  }
+  for (const a of toAlts(alternatives)) {
+    const digits = tokenize(a).toks.filter(isDigits).join('');
+    if (digits.length > 4 && digits.length < 8) return digits.slice(-4);
+  }
+  return null;
+}
+
 /** Fields still needed before the complaint (or certificate application) can be confirmed, in asking order. */
 function getMissing(d) {
   const missing = [];
@@ -580,9 +606,31 @@ function getMissing(d) {
   }
   if (!d.category) missing.push('category');
   if (!d.ward && !d.panchayat) missing.push('ward');
+  if (d.districtOptions && d.districtOptions.length && !d.district) missing.push('district');
   if (!d.landmark) missing.push('landmark');
   if (!d.phone) missing.push('phone');
   return missing;
+}
+
+/** "I forgot / I don't know": the citizen doesn't have the ticket number. */
+function isForgot(alternatives) {
+  return toAlts(alternatives).some((a) => hasAny(tokenize(a).toks, FORGOT));
+}
+
+/**
+ * The certificate the citizen named in their own words, for one not on the list:
+ * the words before "certificate" ("solvency certificate" → "solvency"). Null if none.
+ */
+function otherCertificateName(alternatives) {
+  for (const a of toAlts(alternatives)) {
+    const words = String(a).replace(/[.,!?]/g, ' ').split(/\s+/).filter(Boolean);
+    const at = words.findIndex((w) => CERT_WORD.some((st) => matchWord(key(w).split(' ')[0] || '', st)));
+    if (at > 0) {
+      const name = words.slice(Math.max(0, at - 3), at).join(' ').trim();
+      if (name && /[\p{L}]/u.test(name)) return name.slice(0, 60);
+    }
+  }
+  return null;
 }
 
 function isStatusIntent(alternatives) {
@@ -668,9 +716,9 @@ function extractName(alternatives, whole = false) {
 }
 
 const EMPTY_DRAFT = {
-  recordType: 'complaint', certificateType: null, applicantName: null,
+  recordType: 'complaint', certificateType: null, certificateName: null, applicantName: null,
   category: null, ward: null, panchayat: null, landmark: null, landmarkEn: null, durationDays: null,
-  urgency: 'normal', phone: null, phonePartial: '', description: '', language: null,
+  urgency: 'normal', phone: null, phonePartial: '', description: '', language: null, district: null, districtOptions: null,
 };
 
 /**
@@ -704,6 +752,12 @@ function trimPhone(digits) {
   return d;
 }
 
+/** The district of a matched place, or the districts to choose from when its name is in several. */
+function applyPlace(d, place) {
+  d.district = place && place.district ? place.district : null;
+  d.districtOptions = place && !place.district && place.districts ? place.districts.slice(0, 8) : null;
+}
+
 /**
  * One conversation turn: merge what was just said into the draft.
  * `expecting` is the field the app just asked for (null for the opening complaint).
@@ -716,6 +770,7 @@ function parseTurn({ alternatives, draft = {}, expecting = null, ai = null, type
     if (correction) {
       const d = { ...EMPTY_DRAFT, ...draft, [correction.field]: correction.value };
       if (correction.field === 'landmark') d.landmarkEn = null;
+      if (correction.field === 'panchayat') applyPlace(d, correction.place || null);
       return { draft: d, missing: getMissing(d), phoneNote: null, correction };
     }
   }
@@ -735,7 +790,12 @@ function parseTurn({ alternatives, draft = {}, expecting = null, ai = null, type
       d.landmarkEn = null;
     }
     const type = extractCertificateType(alts, true);
-    if (type && (!d.certificateType || expecting === 'certificateType')) d.certificateType = type;
+    if (type && (!d.certificateType || expecting === 'certificateType')) { d.certificateType = type; d.certificateName = null; }
+    // Asked "which certificate?" and told one that is not on the list: keep it in their words.
+    if (!type && expecting === 'certificateType') {
+      const other = otherCertificateName(alts);
+      if (other) { d.certificateType = 'other'; d.certificateName = other; }
+    }
     const name = extractName(alts, expecting === 'applicantName');
     if (name && (!d.applicantName || expecting === 'applicantName')) d.applicantName = name;
   }
@@ -766,6 +826,12 @@ function parseTurn({ alternatives, draft = {}, expecting = null, ai = null, type
     const wordCount = (s) => String(s || '').trim().split(/\s+/).length;
     if (place && wordCount(place.heard) < wordCount(d.panchayat)) place = null;
     if (place) d.panchayat = place.ta || place.en;
+    applyPlace(d, place);
+  }
+  // "Which district?" when the place name is in several districts: only those districts count.
+  if (expecting === 'district' && d.districtOptions && d.districtOptions.length) {
+    const district = places.matchDistrict(alts, d.districtOptions);
+    if (district) d.district = district;
   }
   let phoneNote = null;
   if (expecting === 'phone') ({ partial: d.phonePartial, note: phoneNote } = phoneTurn(alts, d, fresh.phone));
@@ -779,8 +845,9 @@ function parseTurn({ alternatives, draft = {}, expecting = null, ai = null, type
 }
 
 places.load(key);
+require('./localbodies').load(key);
 
 module.exports = {
-  key, taToLatin, tokenize, extractFields, extractPhone, getMissing, isStatusIntent, detectYesNo, detectChange,
-  parseTurn, validPhone, isCertificateIntent, extractCertificateType, extractName, detectCorrection, joinWords,
+  key, taToLatin, tokenize, extractFields, extractPhone, getMissing, isStatusIntent, isForgot, detectYesNo, detectChange,
+  parseTurn, validPhone, extractTicketDigits, isCertificateIntent, extractCertificateType, extractName, detectCorrection, joinWords,
 };

@@ -2,6 +2,7 @@
 // Ticket lifecycle with an in-memory database: registered → sent to the department (with its own
 // complaint number) → resolved by an officer → confirmed or reopened by the citizen.
 process.env.DB_PATH = ':memory:';
+process.env.MAX_TICKETS_PER_PHONE_PER_DAY = '1000'; // many test tickets share one phone
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { seedIfEmpty } = require('../server/db');

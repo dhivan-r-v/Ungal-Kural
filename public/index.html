@@ -22,6 +22,14 @@
           <option value="en-IN">English</option>
         </select>
       </label>
+      <label class="lang" lang="en">
+        <span class="visually-hidden">Voice speed</span>
+        <select id="speed-select" title="How fast the app speaks">
+          <option value="0.9">மெதுவாக · Slow</option>
+          <option value="1.15" selected>சாதாரணம் · Normal</option>
+          <option value="1.4">வேகமாக · Fast</option>
+        </select>
+      </label>
     </div>
   </header>
 
@@ -54,6 +62,11 @@
           <button type="submit">OK</button>
         </div>
       </form>
+    </section>
+
+    <section id="my-tickets" class="my-tickets" aria-label="My complaints" hidden>
+      <h2 class="my-tickets-title"><span lang="ta">என் புகார்கள்</span> <span class="caption" lang="en">My complaints on this phone</span></h2>
+      <ul id="my-tickets-list" class="my-tickets-list"></ul>
     </section>
 
     <section class="chips" aria-label="Details heard so far">

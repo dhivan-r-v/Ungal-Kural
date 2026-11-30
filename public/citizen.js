@@ -6,6 +6,7 @@
   const $ = (id) => document.getElementById(id);
   const SESSION_KEY = 'uk_session';
   const PHONE_KEY = 'uk_phone';
+  const TICKETS_KEY = 'uk_tickets'; // [{id, key}]: this device's tickets and their secret keys
   const LANG_KEY = 'uk_lang';
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const HAS_TTS = 'speechSynthesis' in window;
@@ -27,6 +28,10 @@
     saved: { ta: 'நான் இதைச் சேமித்துவிட்டேன். நீங்கள் எழுதி வைக்க வேண்டாம்.', en: "I've saved it. You don't need to write it down." },
     ask_status_phone: { ta: 'உங்கள் புகாரைக் கண்டுபிடிக்க, உங்கள் மொபைல் எண்ணைச் சொல்லுங்கள்.', en: 'To find your complaint, tell me your mobile number.' },
     status_none: { ta: 'இந்த எண்ணில் எந்தப் புகாரும் கிடைக்கவில்லை.', en: "I couldn't find any complaint for this number." },
+    ask_status_number: { ta: 'இப்போது உங்கள் டிக்கெட் எண்ணின் நான்கு இலக்கங்களைச் சொல்லுங்கள். நினைவில்லை என்றால், தெரியாது என்று சொல்லுங்கள்.', en: "Now tell me the 4 digits of your ticket number. If you don't remember it, just say \"I don't know\"." },
+    ask_status_place: { ta: 'பரவாயில்லை. புகார் எந்த ஊர் அல்லது எந்த வார்டு பற்றியது என்று சொல்லுங்கள்.', en: "That's fine. Tell me which village or ward the complaint was about." },
+    status_place_no_match: { ta: 'இந்த மொபைல் எண்ணில் அந்த இடத்துக்கான புகார் கிடைக்கவில்லை. டிக்கெட் எண் தெரிந்தால் மீண்டும் முயற்சிக்கவும், அல்லது அலுவலகத்தில் உங்கள் மொபைல் எண்ணைச் சொல்லிக் கேளுங்கள்.', en: "I couldn't find a complaint for that place on this mobile number. Try again with the ticket number, or ask at the office with your mobile number." },
+    status_no_match: { ta: 'இந்த மொபைல் எண்ணுக்கும் டிக்கெட் எண்ணுக்கும் பொருந்தும் புகார் இல்லை. டிக்கெட் எண் SMS-லும் அச்சிட்ட மனுவிலும் உள்ளது.', en: "No complaint matches this mobile number and ticket number. The ticket number is in the SMS and on the printed petition." },
     server_error: { ta: 'மன்னிக்கவும், ஏதோ தவறு நடந்தது. மீண்டும் முயற்சிக்கவும்.', en: 'Sorry, something went wrong. Please try again.' },
     yes_or_no: { ta: 'ஆமா அல்லது இல்லை சொல்லுங்கள்.', en: 'Please say yes or no.' },
     verify_ask: { ta: 'உண்மையிலேயே சரியாகிவிட்டதா? ஆமா அல்லது இல்லை சொல்லுங்கள்.', en: 'Is it really fixed? Say yes or no.', clip: 'verify_ask' },
@@ -41,7 +46,7 @@
     confirm_ask: { ta: 'புகாரைப் பதிவு செய்யட்டுமா? ஆமா அல்லது இல்லை சொல்லுங்கள்.', en: 'Shall I file it? Say yes or no.' },
     // Certificate applications
     cert_intro: { ta: 'சரி, உங்கள் சான்றிதழ் விண்ணப்பத்தைப் பதிவு செய்கிறேன்.', en: "Okay, I'll register your certificate application." },
-    ask_certificateType: { ta: 'எந்தச் சான்றிதழ்? சாதி, இருப்பிட, வருமான, அல்லது பிறப்புச் சான்றிதழ்?', en: 'Which certificate? Community, nativity, income, or birth certificate?' },
+    ask_certificateType: { ta: 'எந்தச் சான்றிதழ்? சாதி, ஓபிசி, இருப்பிட, வருமான, பிறப்பு, முதல் பட்டதாரி, வாரிசு, அல்லது வேறு எந்தச் சான்றிதழ் என்று சொல்லுங்கள்.', en: 'Which certificate? Community, OBC, nativity, income, birth, first graduate, legal heir, or name any other certificate.' },
     ask_applicantName: { ta: 'யாருடைய பெயரில் சான்றிதழ் வேண்டும்? பெயரைச் சொல்லுங்கள், அல்லது கீழே டைப் செய்யுங்கள்.', en: 'Whose name should the certificate be in? Say the name, or type it below.' },
     ask_address: { ta: 'உங்கள் முகவரியைச் சொல்லுங்கள். வீட்டு எண், தெரு, ஊர் அல்லது வார்டு.', en: 'Tell me your address: house number, street, and village or ward.' },
     confirm_ask_cert: { ta: 'விண்ணப்பத்தைப் பதிவு செய்யட்டுமா? ஆமா அல்லது இல்லை சொல்லுங்கள்.', en: 'Shall I register the application? Say yes or no.' },
@@ -115,16 +120,51 @@
   let serverMode = 'rules';
   let typedTurn = false; // the next answer was typed, so place names are not swapped for look-alikes
 
+  // User test (30 Nov): the next person on the same phone landed in the previous person's half-finished
+  // certificate application. A conversation left alone for 20 minutes starts fresh.
+  const STALE_MS = 20 * 60 * 1000;
   function load() {
-    try { return { ...fresh(), ...JSON.parse(sessionStorage.getItem(SESSION_KEY) || '{}') }; } catch { return fresh(); }
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(SESSION_KEY) || '{}');
+      if (saved.at && Date.now() - saved.at > STALE_MS) return fresh(Boolean(saved.greeted));
+      return { ...fresh(), ...saved };
+    } catch { return fresh(); }
   }
   function save() {
+    S.at = Date.now();
     try { sessionStorage.setItem(SESSION_KEY, JSON.stringify(S)); } catch { /* private mode: keep in memory */ }
   }
   const storeGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
   const storeSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } };
 
   const lang = () => $('lang-select').value;
+  const SPEED_KEY = 'uk_speed';
+  // User test (30 Nov): "the audio part is too slow". Normal is now a little faster, with Slow and Fast to pick.
+  const speechRate = () => Number($('speed-select').value) || 1.15;
+
+  // This device's tickets: only a device holding a ticket's key can read it or answer for it.
+  function myTickets() {
+    try { return JSON.parse(storeGet(TICKETS_KEY) || '[]').filter((k) => k && k.id && k.key).slice(0, 20); } catch { return []; }
+  }
+  const keyOf = (id) => (myTickets().find((k) => k.id === id) || {}).key || '';
+  function rememberTicket(t) {
+    if (!t || !t.accessKey) return;
+    storeSet(TICKETS_KEY, JSON.stringify([{ id: t.id, key: t.accessKey }, ...myTickets().filter((k) => k.id !== t.id)].slice(0, 20)));
+    refreshMyTickets();
+  }
+  const keyHeaders = (id) => ({ 'X-Ticket-Key': keyOf(id) });
+
+  /** The question for a missing detail. "Which district?" names the districts this place is in. */
+  function askPrompt(field) {
+    if (field !== 'district') return P[`ask_${field}`];
+    const d = S.draft || {};
+    const opts = (d.districtOptions || []).join(', ');
+    return {
+      ta: `${d.panchayat || 'இந்த'} என்ற பெயரில் பல மாவட்டங்களில் ஊர்கள் உள்ளன. எந்த மாவட்டம்? ${opts}?`,
+      en: `There are places called ${d.panchayat || 'that'} in several districts. Which district? ${opts}?`,
+      clip: null,
+    };
+  }
 
   // ------------------------------------------------------------ text-to-speech (Appendix B)
   let voices = [];
@@ -150,10 +190,10 @@
       const u = new SpeechSynthesisUtterance(text);
       if (voice) u.voice = voice;
       u.lang = voice ? voice.lang : code;
-      u.rate = 0.9;
+      u.rate = speechRate();
       live.add(u);
-      const done = () => { clearTimeout(timer); live.delete(u); setTimeout(resolve, 300); }; // tail so the echo dies down
-      const timer = setTimeout(done, 2000 + text.length * 90); // safety net if onend never fires
+      const done = () => { clearTimeout(timer); live.delete(u); setTimeout(resolve, 150); }; // tail so the echo dies down
+      const timer = setTimeout(done, 2000 + text.length * 90 / speechRate()); // safety net if onend never fires
       u.onend = done;
       u.onerror = done;
       speechSynthesis.speak(u);
@@ -196,7 +236,12 @@
    * in English, with the Tamil text and English caption always shown on screen.
    */
   let warnedNoTamil = false;
+  let speakingNow = false;
   async function say(prompt) {
+    speakingNow = true;
+    try { await sayInner(prompt); } finally { speakingNow = false; }
+  }
+  async function sayInner(prompt) {
     addLog('agent', prompt);
     setMic('speaking');
     await voicesReady;
@@ -268,7 +313,7 @@
     });
   }
 
-  const wantsNumber = () => (S.phase === 'fill' && S.field === 'phone') || S.phase === 'status_phone';
+  const wantsNumber = () => (S.phase === 'fill' && S.field === 'phone') || S.phase === 'status_phone' || S.phase === 'status_number';
 
   /** Listen once, retrying on silence. Returns alternatives, or null when the turn should stop. */
   async function listenSafe() {
@@ -317,6 +362,8 @@
       case 'confirm': return handleConfirm(alts);
       case 'change': return handleChange(alts);
       case 'status_phone': return handleStatusPhone(alts);
+      case 'status_number': return handleStatusNumber(alts);
+      case 'status_place': return handleStatusPlace(alts);
       case 'quiz': return handleQuiz(alts);
       case 'verify': return handleVerify(alts);
       default: return false;
@@ -338,7 +385,7 @@
   async function handleParse(alts) {
     const data = await api('/api/parse', {
       alternatives: alts, draft: S.draft, expecting: S.phase === 'fill' ? S.field : null, savedPhone: storeGet(PHONE_KEY) || '',
-      typed: typedTurn,
+      myTickets: myTickets(), typed: typedTurn,
     });
     typedTurn = false;
     if (data.intent === 'CHECK_STATUS') {
@@ -360,13 +407,13 @@
       await say(joinParts({
         ta: `சரி, ${label.ta}: ${data.correction.value} என்று திருத்தினேன்.`,
         en: `Okay, I corrected the ${label.en} to ${data.correction.value}.`,
-      }, P[`ask_${S.field}`]));
+      }, askPrompt(S.field)));
       return true;
     }
     if (becameCert && data.missing.length) {
       // First turn of a certificate application: say so, then ask for the first missing detail.
       S.fails = 0; S.phase = 'fill'; S.field = data.missing[0]; save();
-      await say(joinParts(P.cert_intro, P[`ask_${S.field}`]));
+      await say(joinParts(P.cert_intro, askPrompt(S.field)));
       return true;
     }
     if (data.missing.length) {
@@ -419,7 +466,7 @@
       S.phase = 'fill'; S.field = next; save();
       // Read a new place name back, so a misheard one is caught now ("தப்பு, அருமனை" fixes it).
       const place = data.draft.panchayat && data.draft.panchayat !== placeBefore ? placeEcho(data.draft.panchayat, data.place) : null;
-      await say(place ? joinParts(place, P[`ask_${S.field}`]) : P[`ask_${S.field}`]);
+      await say(place ? joinParts(place, askPrompt(S.field)) : askPrompt(S.field));
       return true;
     }
     hidePhoneForm();
@@ -437,7 +484,7 @@
     const next = !d.category ? 'category' : !(d.ward || d.panchayat) ? 'ward' : !d.landmark ? 'landmark' : !d.phone ? 'phone' : null;
     if (next) {
       S.phase = 'fill'; S.field = next; save();
-      await say(P[`ask_${next}`]);
+      await say(askPrompt(next));
       return true;
     }
     S.phase = 'confirm'; S.field = null; save();
@@ -450,6 +497,7 @@
     const data = await api('/api/confirm', { alternatives: alts, draft: S.draft });
     if (data.confirmed === 'YES') {
       storeSet(PHONE_KEY, data.ticket.phone);
+      rememberTicket(data.ticket);
       S = fresh(true); S.phase = 'done'; save();
       renderDraft();
       renderTicket(data.ticket);
@@ -510,7 +558,7 @@
       if (field === 'phone') storeSet(PHONE_KEY, '');
       S.phase = 'fill'; S.field = field; save();
       renderDraft();
-      await say(P[`ask_${field}`]);
+      await say(askPrompt(field));
       return true;
     }
     await say(changePrompt());
@@ -519,19 +567,61 @@
 
   const changePrompt = () => (S.draft && S.draft.recordType === 'certificate' ? P.what_change_cert : P.what_change);
 
+  // Status from a device without the ticket's key: the mobile number, then the ticket's 4 digits.
   async function handleStatusPhone(alts) {
     const data = await api('/api/status-by-voice', { alternatives: alts });
-    if (data.ticket) {
-      storeSet(PHONE_KEY, data.ticket.phone);
-      if (await announceStatus(data.ticket)) return true;
-      finish();
-      return false;
+    if (data.needNumber) {
+      S.statusPhone = data.phone; S.phase = 'status_number'; S.fails = 0; save();
+      hidePhoneForm();
+      await say(P.ask_status_number);
+      return true;
     }
-    if (data.phone) { await say(P.status_none); finish(); return false; }
     S.fails += 1; save();
     showPhoneForm();
     if (S.fails >= 3) { S.fails = 0; save(); await say(P.give_up); return false; }
     await say(S.fails >= 2 ? P.phone_keypad : P.ask_status_phone);
+    return true;
+  }
+
+  async function handleStatusNumber(alts) {
+    const data = await api('/api/status-by-voice', { alternatives: alts, phone: S.statusPhone });
+    if (data.ticket) {
+      storeSet(PHONE_KEY, data.ticket.phone);
+      rememberTicket(data.ticket);
+      S.statusPhone = null; save();
+      hidePhoneForm();
+      if (await announceStatus(data.ticket)) return true;
+      finish();
+      return false;
+    }
+    if (data.notFound) { S.statusPhone = null; hidePhoneForm(); await say(P.status_no_match); finish(); return false; }
+    if (data.forgot) {
+      S.phase = 'status_place'; S.fails = 0; save();
+      hidePhoneForm();
+      await say(P.ask_status_place);
+      return true;
+    }
+    S.fails += 1; save();
+    if (S.fails >= 3) { S.fails = 0; finish(); await say(P.give_up); return false; }
+    if (S.fails >= 2) showPhoneForm();
+    await say(S.fails >= 2 ? joinParts(P.not_heard, { ta: 'அல்லது கீழே டைப் செய்யுங்கள்.', en: 'Or type it below.' }) : joinParts(P.not_heard, P.ask_status_number));
+    return true;
+  }
+
+  async function handleStatusPlace(alts) {
+    const data = await api('/api/status-by-voice', { alternatives: alts, phone: S.statusPhone, byPlace: true });
+    if (data.ticket) {
+      storeSet(PHONE_KEY, data.ticket.phone);
+      rememberTicket(data.ticket);
+      S.statusPhone = null; save();
+      refreshMyTickets();
+      if (await announceStatus(data.ticket)) return true;
+      finish();
+      return false;
+    }
+    S.fails += 1; save();
+    if (S.fails >= 2) { S.statusPhone = null; finish(); await say(P.status_place_no_match); return false; }
+    await say(joinParts(P.not_heard, P.ask_status_place));
     return true;
   }
 
@@ -559,7 +649,7 @@
     const line = (STATUS_LINE[t.status] || STATUS_LINE.filed)(t);
     const yours = t.recordType === 'certificate' ? P.your_application : P.your_complaint;
     await say(joinParts(...(intro ? [intro] : []), yours, spokenId(t.id), ...line));
-    fetch(`/api/tickets/${encodeURIComponent(t.id)}/seen`, { method: 'POST' }).catch(() => {});
+    fetch(`/api/tickets/${encodeURIComponent(t.id)}/seen`, { method: 'POST', headers: keyHeaders(t.id) }).catch(() => {});
     if (t.status === 'resolved' && !t.citizenVerdict) {
       S.phase = 'verify'; S.verifyId = t.id; S.fails = 0; save();
       return true;
@@ -569,7 +659,7 @@
 
   /** The citizen's answer to "is it really fixed?". No: the ticket is reopened and escalated. */
   async function handleVerify(alts) {
-    const data = await api(`/api/tickets/${encodeURIComponent(S.verifyId)}/verdict`, { alternatives: alts });
+    const data = await api(`/api/tickets/${encodeURIComponent(S.verifyId)}/verdict`, { alternatives: alts, key: keyOf(S.verifyId) });
     if (data.answer === 'UNKNOWN') {
       S.fails += 1; save();
       if (S.fails >= 3) { S.fails = 0; finish(); await say(P.give_up); return false; }
@@ -586,10 +676,12 @@
 
   /** Prompt to repeat when the user taps the mic in the middle of a conversation (e.g. after a reload). */
   function promptForPhase() {
-    if (S.phase === 'fill') return P[`ask_${S.field}`];
+    if (S.phase === 'fill') return askPrompt(S.field);
     if (S.phase === 'confirm') return summaryPrompt(S.draft);
     if (S.phase === 'change') return changePrompt();
     if (S.phase === 'status_phone') return P.ask_status_phone;
+    if (S.phase === 'status_number') return P.ask_status_number;
+    if (S.phase === 'status_place') return P.ask_status_place;
     if (S.phase === 'quiz') return CATEGORY_QUIZ[S.quiz || 0];
     if (S.phase === 'verify') return P.verify_ask;
     return P.greet;
@@ -597,7 +689,7 @@
 
   async function onMic() {
     if (rec) { rec.stop(); return; } // tap again while listening = done speaking
-    if (busy) return;
+    if (busy) { if (speakingNow) stopAudio(); return; } // tap while the app speaks = skip to listening
     if (!SR) { showBanner(BANNERS.unsupported); return; }
     busy = true;
     stopLoop = false;
@@ -648,6 +740,7 @@
     address: { ta: 'முகவரியை டைப் செய்யுங்கள்', en: 'Or type the address', placeholder: '12, Kovil Street, Unnamalai' },
     ward: { ta: 'வார்டு எண் அல்லது ஊர் பெயரை டைப் செய்யுங்கள்', en: 'Or type the ward number or village', placeholder: '12 / அருமனை' },
     landmark: { ta: 'அடையாளத்தை டைப் செய்யுங்கள்', en: 'Or type the landmark', placeholder: 'கோவில் பின்னாடி / behind the temple' },
+    district: { ta: 'மாவட்டத்தை டைப் செய்யுங்கள்', en: 'Or type the district', placeholder: 'Kanniyakumari / கன்னியாகுமரி' },
   };
   function syncTextForm() {
     const f = S.phase === 'fill' && TEXT_FIELDS[S.field];
@@ -730,12 +823,48 @@
     badge.title = engine === 'ai' ? 'Details extracted by Claude' : 'The AI call failed or timed out, so the rules were used for this turn';
   }
 
+  /** This device's complaints and applications, below the mic: number, what, and status. Tap one to see it. */
+  function renderMyTickets(list) {
+    $('my-tickets').hidden = !list.length;
+    $('my-tickets-list').replaceChildren(...list.map((t) => {
+      const what = t.recordType === 'certificate'
+        ? (t.certificateLabel ? `${t.certificateLabel.ta} · ${t.certificateLabel.en}` : 'சான்றிதழ் · Certificate')
+        : `${t.categoryLabel.ta} · ${t.categoryLabel.en}${areaText(t) ? ` — ${areaText(t).ta}` : ''}`;
+      const done = t.status === 'resolved' || t.status === 'closed';
+      const late = !done && t.deadline < Date.now();
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'my-ticket';
+      const id = document.createElement('span'); id.className = 'my-ticket-id'; id.textContent = t.id;
+      const w = document.createElement('span'); w.className = 'my-ticket-what'; w.textContent = what;
+      const st = document.createElement('span');
+      st.className = `my-ticket-status${done ? ' done' : late ? ' late' : ''}`;
+      st.textContent = `${t.statusLabel.ta} · ${t.statusLabel.en}`;
+      btn.append(id, w, st);
+      btn.addEventListener('click', () => { renderTicket(t); showTicketCard(); });
+      const li = document.createElement('li');
+      li.append(btn);
+      return li;
+    }));
+  }
+  async function refreshMyTickets() {
+    const keys = myTickets();
+    if (!keys.length) { renderMyTickets([]); return null; }
+    try {
+      const data = await fetch('/api/tickets/mine', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ keys }),
+      }).then((r) => r.json());
+      renderMyTickets(data.tickets || []);
+      return data;
+    } catch { return null; } // offline: keep what is shown
+  }
+
   /** Step 13: when the app opens, check whether this device's latest ticket changed since it was last heard. */
   async function checkForUpdate() {
-    const phone = storeGet(PHONE_KEY);
-    if (!phone) return;
     try {
-      const { ticket, unseenUpdate } = await fetch(`/api/tickets/latest?phone=${encodeURIComponent(phone)}`).then((r) => r.json());
+      const data = await refreshMyTickets();
+      if (!data) return;
+      const { ticket, unseenUpdate } = data;
       if (!ticket || !unseenUpdate) return;
       pendingUpdate = ticket;
       renderTicket(ticket, true);
@@ -768,13 +897,15 @@
 
   function areaText(d) {
     if (d.ward) return { ta: `வார்டு ${d.ward}`, en: `Ward ${d.ward}` };
-    if (d.panchayat) return { ta: `${d.panchayat} பஞ்சாயத்து`, en: `${d.panchayat} panchayat` };
+    if (d.panchayat) return { ta: `${d.panchayat} பஞ்சாயத்து`, en: `${d.panchayat} panchayat${d.district ? `, ${d.district} district` : ''}` };
     return null;
   }
 
   const catLabel = (c) => catalog.categories[c] || { ta: c, en: c };
 
-  const certLabel = (c) => (catalog.certificates || {})[c] || { ta: c || '', en: c || '' };
+  const certLabel = (c) => (c === 'other' && S.draft && S.draft.certificateName
+    ? { ta: `${S.draft.certificateName} சான்றிதழ்`, en: `${S.draft.certificateName} certificate` }
+    : (catalog.certificates || {})[c] || { ta: c || '', en: c || '' });
 
   function summaryPrompt(d) {
     if (d.recordType === 'certificate') {
@@ -879,6 +1010,7 @@
       ['Status', `${t.statusLabel.ta} · ${t.statusLabel.en}`],
       ['Problem', `${t.categoryLabel.ta} · ${t.categoryLabel.en}`],
       ['Department', t.department.en],
+      ['Sent to', t.office && t.office.localBody ? t.office.name : null],
       ['Sent', sentText(t)],
       ['Dept. complaint no.', t.officialRef],
       ['Area', area && area.en],
@@ -911,14 +1043,15 @@
       if (external) { a.target = '_blank'; a.rel = 'noopener'; }
       return a;
     };
-    const doc = link(`/petition.html?id=${encodeURIComponent(t.id)}`,
+    const petition = `/petition.html?id=${encodeURIComponent(t.id)}&key=${encodeURIComponent(keyOf(t.id))}`;
+    const doc = link(petition,
       t.recordType === 'certificate' ? 'விண்ணப்பத்தைப் பார் / அச்சிடு · View & print application' : 'மனுவைப் பார் / அச்சிடு · View & print petition', true);
     doc.className = 'btn doc-btn';
     box.append(doc);
     const o = t.office || {};
     const fb = o.fallback;
-    if (o.email) box.append(link(`/petition.html?id=${encodeURIComponent(t.id)}#email`, `Email ${o.shortName}`, true));
-    else if (fb && fb.email) box.append(link(`/petition.html?id=${encodeURIComponent(t.id)}#email`, 'Email CM Helpline', true));
+    if (o.email) box.append(link(`${petition}#email`, `Email ${o.shortName}`, true));
+    else if (fb && fb.email) box.append(link(`${petition}#email`, 'Email CM Helpline', true));
     if (o.portalUrl) box.append(link(o.portalUrl, 'Official complaint portal', true));
     const note = document.createElement('p');
     note.className = 'caption office-note';
@@ -962,7 +1095,7 @@
       const { data: { text } } = await worker.recognize(file);
       await worker.terminate();
       const res = await fetch(`/api/tickets/${encodeURIComponent(shownTicket.id)}/id-check`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ocrText: text }),
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...keyHeaders(shownTicket.id) }, body: JSON.stringify({ ocrText: text }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
@@ -1015,7 +1148,7 @@
   const MIC_TEXT = {
     idle: ['தொட்டுப் பேசுங்கள்', 'Tap to speak'],
     listening: ['கேட்டுக்கொண்டிருக்கிறேன்… முடிந்ததும் தொடுங்கள்', 'Listening… tap when done'],
-    speaking: ['பேசிக்கொண்டிருக்கிறேன்…', 'Speaking…'],
+    speaking: ['பேசிக்கொண்டிருக்கிறேன்… தவிர்க்கத் தொடுங்கள்', 'Speaking… tap to skip'],
     thinking: ['யோசிக்கிறேன்…', 'Thinking…'],
   };
   function setMic(state) {
@@ -1051,6 +1184,9 @@
     const savedLang = storeGet(LANG_KEY);
     if (savedLang) $('lang-select').value = savedLang;
     $('lang-select').addEventListener('change', () => storeSet(LANG_KEY, lang()));
+    const savedSpeed = storeGet(SPEED_KEY);
+    if (savedSpeed && [...$('speed-select').options].some((o) => o.value === savedSpeed)) $('speed-select').value = savedSpeed;
+    $('speed-select').addEventListener('change', () => storeSet(SPEED_KEY, $('speed-select').value));
     $('mic-btn').addEventListener('click', onMic);
     $('restart-btn').addEventListener('click', restart);
     $('phone-form').addEventListener('submit', onPhoneTyped);
@@ -1088,7 +1224,9 @@
       $('mode-badge').textContent = 'Offline';
     }
     await loadClips();
-    if (S.phase === 'idle' || S.phase === 'done') await checkForUpdate();
+    if (S.phase === 'idle' || S.phase === 'done') await checkForUpdate(); else refreshMyTickets();
+    // Keep the list's status current while the page is open (an officer may update it).
+    setInterval(() => { if (!document.hidden && !busy) refreshMyTickets(); }, 60000);
     if (S.phase !== 'idle' && S.phase !== 'done') {
       addLog('agent', { ta: 'தொடர மைக்கைத் தொடுங்கள்.', en: 'Tap the mic to continue where you left off.' });
     }
