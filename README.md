@@ -91,60 +91,59 @@ Running without Docker (Node 22.13 or newer): `npm install`, then `npm start`.
 
 ## Architecture
 
+How a complaint travels through Ungal Kural, from top to bottom:
+
 ```mermaid
-flowchart LR
-  subgraph Citizen["Citizen's browser"]
-    MIC["🎤 Mic<br/>Web Speech API<br/>ta-IN / en-IN"]
-    UI["index.html + citizen.js<br/>voice loop, half-duplex"]
-    SPK["🔊 Speaker<br/>recorded clips → Tamil voice → English"]
-    PET["petition.html<br/>printable petition"]
-  end
+flowchart TB
+  A["👤 <b>Citizen speaks</b><br/>in Tamil, Tanglish or English<br/>on a phone or computer browser"]
+  B["🎤 <b>Browser turns speech into text</b><br/>(built-in speech recognition)"]
+  C["🧠 <b>Ungal Kural understands it</b><br/>What is the problem? Where? How long?<br/>How urgent? Phone number?"]
+  C1["📍 <b>Finds the right place</b><br/>matches the spoken village or town name<br/>against 12,843 Tamil Nadu local bodies"]
+  C2["✨ <b>AI helper (optional)</b><br/>Claude, only if a key is added.<br/>Without it, built-in rules do the job"]
+  D{"❓ <b>Anything missing?</b>"}
+  E["🔊 <b>Asks a question aloud</b><br/>e.g. 'Which street?'"]
+  F["✅ <b>Reads the complaint back</b><br/>citizen says 'Yes' to file it"]
+  G["🎫 <b>Ticket created</b><br/>number like UKL-1234, deadline set,<br/>saved in the app's database"]
+  H["🏛️ <b>Matched to the right office</b><br/>corporation, municipality, town or<br/>village panchayat, or department,<br/>with its contact and a printable petition"]
+  I["🧑‍💼 <b>Official's dashboard</b><br/>PIN login · sees complaints grouped by area ·<br/>forwards them to the office · marks them fixed"]
+  J["📱 <b>Citizen is kept informed</b><br/>can ask the status by voice · SMS updates (optional)"]
+  K{"🤔 <b>Citizen: is it really fixed?</b>"}
+  L["🎉 <b>Closed</b>"]
+  M["🔁 <b>Reopened and escalated</b><br/>to a higher officer"]
+  N["⏰ <b>Deadline missed?</b><br/>escalated automatically"]
 
-  subgraph Officer["Official's browser"]
-    DASH["dashboard.html + dashboard.js<br/>PIN login, clusters,<br/>accountability panel"]
-  end
-
-  subgraph Server["Node 22 + Express 5 (Docker, port 3000)"]
-    API["index.js<br/>REST API + rate limits"]
-    SEC["security.js<br/>officer PIN, ticket keys,<br/>masked phones"]
-    EXT["extract.js + translit.js<br/>rule-based extractor<br/>(no key needed)"]
-    LLM["llm.js<br/>optional Claude AI mode<br/>4 s timeout → rules"]
-    PLC["places.js<br/>sound-alike place matching<br/>12,843 TN local bodies"]
-    TIX["tickets.js + clock.js<br/>UKL-#### ids, deadlines,<br/>escalation, reopen"]
-    ROUTE["departments.js + localbodies.js<br/>route to the right office"]
-    IDC["idcheck.js<br/>certificate ID check"]
-    NOTIFY["notify.js<br/>SMS outbox"]
-    DB[("SQLite<br/>node:sqlite")]
-  end
-
-  CLAUDE["Claude API<br/>(only if LLM_API_KEY set)"]
-  SMS["SMS webhook<br/>(only if SMS_WEBHOOK_URL set)"]
-  GOV["Department / local body<br/>email · helpline · portal<br/>(forwarded by an official)"]
-
-  MIC -- "speech → text (3 guesses)" --> UI
-  UI -- "POST /api/parse" --> API
-  API --> EXT
-  API -. optional .-> LLM
-  LLM -. HTTPS .-> CLAUDE
-  EXT --> PLC
-  API -- "draft + missing fields" --> UI
-  UI --> SPK
-  UI -- "POST /api/confirm<br/>status-by-voice, verdict" --> API
-  API --> TIX
-  TIX --> ROUTE
-  API --> IDC
-  TIX --> NOTIFY
-  NOTIFY -. optional .-> SMS
-  TIX --> DB
-  UI --> PET
-  DASH -- "PIN-protected API" --> SEC
-  SEC --> API
-  DASH -- "mark sent / resolved" --> TIX
-  ROUTE -. "petition + contact" .-> GOV
+  A --> B --> C
+  C --- C1
+  C -.- C2
+  C --> D
+  D -- "Yes" --> E --> A
+  D -- "No" --> F --> G --> H --> I --> J --> K
+  K -- "Yes" --> L
+  K -- "No" --> M --> I
+  G -.-> N -.-> I
 ```
 
-* **Works without any keys.** The rule-based extractor, place matching, routing and SQLite all run locally; Claude and SMS are optional add-ons that fall back silently.
-* **Only the citizen closes a ticket.** An official can mark it resolved; the citizen's "is it really fixed?" answer closes it, or reopens and escalates it.
+* **Works with no keys or paid services.** Everything runs in one Docker container on your machine. The AI helper and SMS are optional extras; if they are not set up, the app quietly works without them.
+* **Only the citizen can close a complaint.** An official can say "fixed", but the ticket closes only when the citizen agrees. If they say "no", it reopens and goes to a higher officer.
+* **Privacy:** phone numbers are hidden on the dashboard, and officials need a PIN to see complaints.
+
+<details>
+<summary>Which code file does what (for developers)</summary>
+
+| Step | File |
+|---|---|
+| Voice screens, speaking and listening | `public/index.html`, `public/citizen.js` |
+| Understanding the complaint | `server/extract.js`, `server/translit.js` (rules), `server/llm.js` (optional AI) |
+| Finding the place | `server/places.js`, `server/places.csv` |
+| Tickets, deadlines, escalation | `server/tickets.js`, `server/clock.js` |
+| Choosing the right office | `server/departments.js`, `server/localbodies.js`, `server/localbodies.csv` |
+| Official's dashboard | `public/dashboard.html`, `public/dashboard.js` |
+| PIN, hidden phone numbers, rate limits | `server/security.js` |
+| SMS updates | `server/notify.js` |
+| Database (SQLite) | `server/db.js` |
+| Web server and API | `server/index.js` |
+
+</details>
 
 ---
 
