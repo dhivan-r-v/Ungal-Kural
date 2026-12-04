@@ -89,6 +89,65 @@ Running without Docker (Node 22.13 or newer): `npm install`, then `npm start`.
 
 ---
 
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Citizen["Citizen's browser"]
+    MIC["🎤 Mic<br/>Web Speech API<br/>ta-IN / en-IN"]
+    UI["index.html + citizen.js<br/>voice loop, half-duplex"]
+    SPK["🔊 Speaker<br/>recorded clips → Tamil voice → English"]
+    PET["petition.html<br/>printable petition"]
+  end
+
+  subgraph Officer["Official's browser"]
+    DASH["dashboard.html + dashboard.js<br/>PIN login, clusters,<br/>accountability panel"]
+  end
+
+  subgraph Server["Node 22 + Express 5 (Docker, port 3000)"]
+    API["index.js<br/>REST API + rate limits"]
+    SEC["security.js<br/>officer PIN, ticket keys,<br/>masked phones"]
+    EXT["extract.js + translit.js<br/>rule-based extractor<br/>(no key needed)"]
+    LLM["llm.js<br/>optional Claude AI mode<br/>4 s timeout → rules"]
+    PLC["places.js<br/>sound-alike place matching<br/>12,843 TN local bodies"]
+    TIX["tickets.js + clock.js<br/>UKL-#### ids, deadlines,<br/>escalation, reopen"]
+    ROUTE["departments.js + localbodies.js<br/>route to the right office"]
+    IDC["idcheck.js<br/>certificate ID check"]
+    NOTIFY["notify.js<br/>SMS outbox"]
+    DB[("SQLite<br/>node:sqlite")]
+  end
+
+  CLAUDE["Claude API<br/>(only if LLM_API_KEY set)"]
+  SMS["SMS webhook<br/>(only if SMS_WEBHOOK_URL set)"]
+  GOV["Department / local body<br/>email · helpline · portal<br/>(forwarded by an official)"]
+
+  MIC -- "speech → text (3 guesses)" --> UI
+  UI -- "POST /api/parse" --> API
+  API --> EXT
+  API -. optional .-> LLM
+  LLM -. HTTPS .-> CLAUDE
+  EXT --> PLC
+  API -- "draft + missing fields" --> UI
+  UI --> SPK
+  UI -- "POST /api/confirm<br/>status-by-voice, verdict" --> API
+  API --> TIX
+  TIX --> ROUTE
+  API --> IDC
+  TIX --> NOTIFY
+  NOTIFY -. optional .-> SMS
+  TIX --> DB
+  UI --> PET
+  DASH -- "PIN-protected API" --> SEC
+  SEC --> API
+  DASH -- "mark sent / resolved" --> TIX
+  ROUTE -. "petition + contact" .-> GOV
+```
+
+* **Works without any keys.** The rule-based extractor, place matching, routing and SQLite all run locally; Claude and SMS are optional add-ons that fall back silently.
+* **Only the citizen closes a ticket.** An official can mark it resolved; the citizen's "is it really fixed?" answer closes it, or reopens and escalates it.
+
+---
+
 ## How it works
 
 ```
