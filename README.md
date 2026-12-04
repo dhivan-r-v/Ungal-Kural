@@ -91,61 +91,9 @@ Running without Docker (Node 22.13 or newer): `npm install`, then `npm start`.
 
 ## Architecture
 
-```mermaid
-%%{init: {"flowchart": {"curve": "basis", "nodeSpacing": 30, "rankSpacing": 40}}}%%
-flowchart TB
-  subgraph CL["Client layer"]
-    direction LR
-    CIT["Citizen web app<br/>Web Speech API · TTS"]
-    OFF["Officer dashboard<br/>PIN session"]
-  end
-
-  subgraph AL["Application layer · Node 22 / Express 5 · Docker"]
-    direction LR
-    GW["API gateway<br/>REST · auth · rate limits"]
-    NLU["NLU service<br/>rule extractor · phonetic place match"]
-    TS["Ticket service<br/>routing · SLA · escalation"]
-    NS["Notification service"]
-  end
-
-  subgraph DL["Data layer"]
-    direction LR
-    DB[("SQLite<br/>tickets")]
-    REF[("Reference data<br/>local bodies · contacts")]
-  end
-
-  subgraph EXT["External services (optional)"]
-    direction LR
-    LLM["Anthropic Claude API"]
-    SMS["SMS gateway"]
-  end
-
-  CIT -- HTTPS --> GW
-  OFF -- HTTPS --> GW
-  GW --> NLU
-  GW --> TS
-  TS --> NS
-  NLU --> REF
-  TS --> DB
-  TS --> REF
-  NLU -. if API key set .-> LLM
-  NS -. webhook .-> SMS
-
-  classDef client fill:#e8f1fd,stroke:#2f6fdb,color:#0b2a5b
-  classDef app fill:#eef7ee,stroke:#2e8b57,color:#123d24
-  classDef data fill:#fff6e5,stroke:#d08b00,color:#4a3000
-  classDef ext fill:#f4f4f5,stroke:#8a8a93,color:#333,stroke-dasharray: 4 3
-  class CIT,OFF client
-  class GW,NLU,TS,NS app
-  class DB,REF data
-  class LLM,SMS ext
-  style CL fill:#fafbfd,stroke:#c9d3e3
-  style AL fill:#fafcfa,stroke:#c4dccb
-  style DL fill:#fffdf8,stroke:#e6d3a8
-  style EXT fill:#fbfbfb,stroke:#d0d0d6,stroke-dasharray: 4 3
-```
-
-Dashed components are optional. With no API keys configured, the system runs fully on the rule-based extractor and local data.
+<p align="center">
+  <img src="docs/architecture.svg" alt="Ungal Kural architecture: client, application, data and optional external services" width="820">
+</p>
 
 ---
 

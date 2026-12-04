@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 430" width="980" height="430" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#64748b"/>
+    </marker>
+    <style>
+      .zone { fill: #f8fafc; stroke: #e2e8f0; stroke-width: 1; }
+      .zlabel { font-size: 10.5px; font-weight: 600; letter-spacing: .08em; fill: #64748b; }
+      .node { fill: #ffffff; stroke-width: 1.4; }
+      .client { stroke: #3b82f6; }
+      .app { stroke: #10b981; }
+      .data { stroke: #f59e0b; fill: #fffdf7; }
+      .ext { stroke: #94a3b8; stroke-dasharray: 5 4; fill: #ffffff; }
+      .t { font-size: 13px; font-weight: 600; fill: #0f172a; text-anchor: middle; }
+      .s { font-size: 10.5px; fill: #64748b; text-anchor: middle; }
+      .e { fill: none; stroke: #64748b; stroke-width: 1.4; }
+      .opt { stroke-dasharray: 5 4; }
+      .lg { font-size: 10.5px; fill: #64748b; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="980" height="430" rx="10" fill="#ffffff"/>
+
+  <!-- Zones -->
+  <rect class="zone" x="15"  y="70" width="200" height="280" rx="8"/>
+  <text class="zlabel" x="29" y="90">CLIENT</text>
+  <rect class="zone" x="235" y="70" width="465" height="280" rx="8"/>
+  <text class="zlabel" x="249" y="90">APPLICATION · NODE 22 / EXPRESS 5 · DOCKER</text>
+  <rect class="zone" x="730" y="70" width="235" height="280" rx="8"/>
+  <text class="zlabel" x="744" y="90">DATA</text>
+
+  <!-- Client -->
+  <rect class="node client" x="30" y="150" width="170" height="50" rx="6"/>
+  <text class="t" x="115" y="171">Citizen web app</text>
+  <text class="s" x="115" y="187">Web Speech API · TTS</text>
+  <rect class="node client" x="30" y="220" width="170" height="50" rx="6"/>
+  <text class="t" x="115" y="241">Officer dashboard</text>
+  <text class="s" x="115" y="257">PIN session</text>
+
+  <!-- Application -->
+  <rect class="node app" x="260" y="160" width="150" height="100" rx="6"/>
+  <text class="t" x="335" y="204">API gateway</text>
+  <text class="s" x="335" y="220">REST · auth · rate limits</text>
+
+  <rect class="node app" x="490" y="100" width="190" height="50" rx="6"/>
+  <text class="t" x="585" y="121">NLU service</text>
+  <text class="s" x="585" y="137">rule extractor · place matching</text>
+  <rect class="node app" x="490" y="185" width="190" height="50" rx="6"/>
+  <text class="t" x="585" y="206">Ticket service</text>
+  <text class="s" x="585" y="222">routing · SLA · escalation</text>
+  <rect class="node app" x="490" y="270" width="190" height="50" rx="6"/>
+  <text class="t" x="585" y="291">Notification service</text>
+  <text class="s" x="585" y="307">status events · SMS outbox</text>
+
+  <!-- Data (cylinders) -->
+  <g class="node data">
+    <path d="M760,103 v44 a87.5,8 0 0 0 175,0 v-34"/>
+    <ellipse cx="847.5" cy="103" rx="87.5" ry="8"/>
+  </g>
+  <text class="t" x="847.5" y="128">Reference data</text>
+  <text class="s" x="847.5" y="143">local bodies · contacts</text>
+  <g class="node data">
+    <path d="M760,197 v44 a87.5,8 0 0 0 175,0 v-34"/>
+    <ellipse cx="847.5" cy="197" rx="87.5" ry="8"/>
+  </g>
+  <text class="t" x="847.5" y="222">SQLite</text>
+  <text class="s" x="847.5" y="237">tickets · history</text>
+
+  <!-- External (optional) -->
+  <rect class="node ext" x="490" y="8" width="190" height="42" rx="6"/>
+  <text class="t" x="585" y="27">Anthropic Claude API</text>
+  <text class="s" x="585" y="42">optional · LLM_API_KEY</text>
+  <rect class="node ext" x="490" y="372" width="190" height="42" rx="6"/>
+  <text class="t" x="585" y="391">SMS gateway</text>
+  <text class="s" x="585" y="406">optional · webhook</text>
+
+  <!-- Edges -->
+  <path class="e" d="M200,175 H258" marker-end="url(#a)"/>
+  <path class="e" d="M200,245 H258" marker-end="url(#a)"/>
+  <path class="e" d="M410,185 H450 V125 H488" marker-end="url(#a)"/>
+  <path class="e" d="M410,210 H488" marker-end="url(#a)"/>
+  <path class="e" d="M585,235 V268" marker-end="url(#a)"/>
+  <path class="e" d="M680,125 H758" marker-end="url(#a)"/>
+  <path class="e" d="M680,200 H715 V140 H758" marker-end="url(#a)"/>
+  <path class="e" d="M680,219 H758" marker-end="url(#a)"/>
+  <path class="e opt" d="M585,100 V52" marker-end="url(#a)"/>
+  <path class="e opt" d="M585,320 V370" marker-end="url(#a)"/>
+
+  <!-- Legend -->
+  <line x1="760" y1="385" x2="790" y2="385" class="e"/>
+  <text class="lg" x="798" y="389">required</text>
+  <line x1="760" y1="404" x2="790" y2="404" class="e opt"/>
+  <text class="lg" x="798" y="408">optional (runs without keys)</text>
+</svg>
