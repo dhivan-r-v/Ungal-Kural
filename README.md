@@ -128,7 +128,7 @@ flowchart TB
   NLU --> REF
   TS --> DB
   TS --> REF
-  NLU -. fallback to rules .-> LLM
+  NLU -. if API key set .-> LLM
   NS -. webhook .-> SMS
 
   classDef client fill:#e8f1fd,stroke:#2f6fdb,color:#0b2a5b
