@@ -92,30 +92,56 @@ Running without Docker (Node 22.13 or newer): `npm install`, then `npm start`.
 ## Architecture
 
 ```mermaid
+%%{init: {"flowchart": {"curve": "basis", "nodeSpacing": 30, "rankSpacing": 40}}}%%
 flowchart TB
-  subgraph Client
-    CU["Citizen UI<br/>Web Speech API"]
-    OD["Officer dashboard"]
+  subgraph CL["Client layer"]
+    direction LR
+    CIT["Citizen web app<br/><small>Web Speech API · TTS</small>"]
+    OFF["Officer dashboard<br/><small>PIN session</small>"]
   end
-  subgraph Server["Node 22 · Express 5 · Docker"]
-    API["REST API"]
-    NLU["Extractor<br/>rules / LLM"]
-    TKT["Tickets<br/>routing · SLA · escalation"]
-    DB[("SQLite")]
-  end
-  LLM["Claude API<br/>(optional)"]
-  SMS["SMS webhook<br/>(optional)"]
 
-  CU --> API
-  OD --> API
-  API --> NLU
-  API --> TKT
-  NLU -.-> LLM
-  TKT --> DB
-  TKT -.-> SMS
+  subgraph AL["Application layer · Node 22 / Express 5 · Docker"]
+    direction LR
+    GW["API gateway<br/><small>REST · auth · rate limits</small>"]
+    NLU["NLU service<br/><small>rule extractor · phonetic place match</small>"]
+    TS["Ticket service<br/><small>routing · SLA · escalation</small>"]
+    NS["Notification service"]
+  end
+
+  subgraph DL["Data layer"]
+    direction LR
+    DB[("SQLite<br/><small>tickets · audit log</small>")]
+    REF[("Reference data<br/><small>12,843 local bodies · contacts</small>")]
+  end
+
+  subgraph EXT["External services (optional)"]
+    direction LR
+    LLM["Anthropic Claude API"]
+    SMS["SMS gateway"]
+  end
+
+  CIT -- HTTPS --> GW
+  OFF -- HTTPS --> GW
+  GW --> NLU
+  GW --> TS
+  TS --> NS
+  NLU --> REF
+  TS --> DB
+  TS --> REF
+  NLU -. fallback to rules .-> LLM
+  NS -. webhook .-> SMS
+
+  classDef client fill:#e8f1fd,stroke:#2f6fdb,color:#0b2a5b
+  classDef app fill:#eef7ee,stroke:#2e8b57,color:#123d24
+  classDef data fill:#fff6e5,stroke:#d08b00,color:#4a3000
+  classDef ext fill:#f4f4f5,stroke:#8a8a93,color:#333,stroke-dasharray: 4 3
+  class CIT,OFF client
+  class GW,NLU,TS,NS app
+  class DB,REF data
+  class LLM,SMS ext
 ```
 
-Dashed = optional; without keys the app runs on rules and local data only.
+Dashed components are optional. With no API keys configured, the system runs fully on the rule-based extractor and local data.
 
 ---
 
