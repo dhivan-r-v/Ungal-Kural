@@ -96,22 +96,22 @@ Running without Docker (Node 22.13 or newer): `npm install`, then `npm start`.
 flowchart TB
   subgraph CL["Client layer"]
     direction LR
-    CIT["Citizen web app<br/><small>Web Speech API · TTS</small>"]
-    OFF["Officer dashboard<br/><small>PIN session</small>"]
+    CIT["Citizen web app<br/>Web Speech API · TTS"]
+    OFF["Officer dashboard<br/>PIN session"]
   end
 
   subgraph AL["Application layer · Node 22 / Express 5 · Docker"]
     direction LR
-    GW["API gateway<br/><small>REST · auth · rate limits</small>"]
-    NLU["NLU service<br/><small>rule extractor · phonetic place match</small>"]
-    TS["Ticket service<br/><small>routing · SLA · escalation</small>"]
+    GW["API gateway<br/>REST · auth · rate limits"]
+    NLU["NLU service<br/>rule extractor · phonetic place match"]
+    TS["Ticket service<br/>routing · SLA · escalation"]
     NS["Notification service"]
   end
 
   subgraph DL["Data layer"]
     direction LR
-    DB[("SQLite<br/><small>tickets · audit log</small>")]
-    REF[("Reference data<br/><small>12,843 local bodies · contacts</small>")]
+    DB[("SQLite<br/>tickets")]
+    REF[("Reference data<br/>local bodies · contacts")]
   end
 
   subgraph EXT["External services (optional)"]
@@ -139,6 +139,10 @@ flowchart TB
   class GW,NLU,TS,NS app
   class DB,REF data
   class LLM,SMS ext
+  style CL fill:#fafbfd,stroke:#c9d3e3
+  style AL fill:#fafcfa,stroke:#c4dccb
+  style DL fill:#fffdf8,stroke:#e6d3a8
+  style EXT fill:#fbfbfb,stroke:#d0d0d6,stroke-dasharray: 4 3
 ```
 
 Dashed components are optional. With no API keys configured, the system runs fully on the rule-based extractor and local data.
